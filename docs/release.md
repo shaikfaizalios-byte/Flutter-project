@@ -49,16 +49,22 @@ Follow [deployment.md](deployment.md). The production settings refuse to start w
    ```powershell
    keytool -genkey -v -keystore $env:USERPROFILE\.preploop\preploop-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias preploop
    ```
-   Copy `android/key.properties.example` to `android/key.properties` (gitignored) and fill it in. Enroll in **Play App
+   Copy `android/key.properties.example` to `android/key.properties` (gitignored) and fill it in for local builds.
+   For CI, add the keystore as the GitHub Actions secrets named in `.github/workflows/release.yml`
+   (`ANDROID_KEYSTORE_BASE64` = `[Convert]::ToBase64String([IO.File]::ReadAllBytes("...\preploop-release.jks"))`, plus
+   the two passwords and `ANDROID_KEY_ALIAS`). Enroll in **Play App
    Signing**, so Google holds the app signing key and a lost upload key can be reset.
 3. Versioning: `version: <semver>+<build>` in `pubspec.yaml`. Raise the semver for user-visible releases and the build
    number on **every** upload (CI can pass `--build-number`).
-4. Build:
+4. Build — either locally:
    ```powershell
    cd apps\mobile
-   flutter build appbundle --release --dart-define=FLAVOR=production --dart-define=API_BASE_URL=https://api.yourdomain --dart-define=APP_NAME=PrepLoop
+   flutter build appbundle --release --dart-define=FLAVOR=production --dart-define=API_BASE_URL=https://api.preploop.online --dart-define=APP_NAME=PrepLoop
    ```
    Non-development builds refuse a non-HTTPS `API_BASE_URL`.
+   Or in CI: push a `v*` tag (or run the **Release** workflow manually, optionally with an `api_base_url` input).
+   It builds the signed AAB, verifies the signature and attaches it to the GitHub release. The **validate** job
+   of the same workflow builds the release configuration on every PR (debug-signed fallback, never upload it).
 5. **(you)** Replace the provisional icon: put the artwork through `scripts/generate_app_icons.py --master art.png`.
 6. **Verify on a real device** (none is available on the development machine):
    - [ ] Sign up, confirm the email (code arrives), reset the password, sign out, and sign in on a second device; data syncs.
