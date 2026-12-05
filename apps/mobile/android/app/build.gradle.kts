@@ -16,7 +16,7 @@ val keystoreProperties = Properties().apply {
 val hasReleaseKey = keystoreProperties.getProperty("storeFile") != null
 
 android {
-    namespace = "com.preploop.preploop"
+    namespace = "online.preploop.app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -28,9 +28,9 @@ android {
     }
 
     defaultConfig {
-        // Permanent once published on Google Play: change it (and `namespace`) to a domain you
-        // control BEFORE the first upload. See docs/release.md.
-        applicationId = "com.preploop.preploop"
+        // Permanent once published on Google Play. Derived from the operator's domain
+        // (preploop.online); matches the server's PREPLOOP_PLAY_PACKAGE_NAME.
+        applicationId = "online.preploop.app"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

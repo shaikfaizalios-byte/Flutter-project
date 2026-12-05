@@ -578,8 +578,8 @@ Known limitations right now:
   Docker image/compose and the Android build are verified only by CI (no Docker/Android SDK locally).
 - Accounts: unverified emails can still use the app. The device list shows only the kind of device and dates.
 - Legal texts are DRAFTS with [placeholders] (operator, contact, processors, retention, law, minimum age).
-- Launcher icon/splash are provisional (generated); application id `com.preploop.preploop` must be changed
-  to the operator's domain before the first Play upload. R8 shrinking is off until verified on a device.
+- Launcher icon/splash are provisional (generated). Application id is `online.preploop.app`, derived
+  from the operator's domain (preploop.online); it can't be changed after the first Play upload. R8 shrinking is off until verified on a device.
 - Sync keeps both versions of a note edited on two devices (no field merge); cards, profile and settings are
   last-writer-wins. Documents and the question bank are
   server-only. Practice works offline from the saved pack (questions with figures excluded; AI explanations,

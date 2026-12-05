@@ -40,9 +40,11 @@ Follow [deployment.md](deployment.md). The production settings refuse to start w
 
 ## 3. Android release
 
-1. **(you)** Pick the permanent application id (e.g. `in.yourdomain.preploop`). Set `applicationId` and
-   `namespace` in `apps/mobile/android/app/build.gradle.kts`, and move `MainActivity.kt` to the matching package.
-   **It can't be changed after the first Play upload.**
+1. [x] Permanent application id: `online.preploop.app`, derived from the operator's domain
+   (preploop.online). Set in `applicationId`/`namespace` in `apps/mobile/android/app/build.gradle.kts`,
+   with `MainActivity.kt` in the matching package, and the iOS bundle id updated to match.
+   **It can't be changed after the first Play upload.** (Set the same value as
+   `PREPLOOP_PLAY_PACKAGE_NAME` on the server.)
 2. **(you)** Create the upload keystore **outside the repository** and back it up:
    ```powershell
    keytool -genkey -v -keystore $env:USERPROFILE\.preploop\preploop-release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias preploop

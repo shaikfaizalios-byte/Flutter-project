@@ -1,4 +1,4 @@
-package com.preploop.preploop
+package online.preploop.app
 
 import io.flutter.embedding.android.FlutterActivity
 

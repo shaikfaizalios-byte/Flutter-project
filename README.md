@@ -89,7 +89,8 @@ In VS Code, use the **Run and Debug** configurations, including the compound **P
 | | `FLAVOR` | `development` / `staging` / `production` |
 | | `APP_NAME` | Display name override |
 
-The application ID `com.preploop.preploop` is a placeholder. Change it before the first store upload.
+The application ID is `online.preploop.app`, derived from the operator's domain (preploop.online).
+It cannot be changed after the first store upload.
 
 ## Quality checks
 
