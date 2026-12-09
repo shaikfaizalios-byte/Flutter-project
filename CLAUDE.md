@@ -354,7 +354,12 @@ Frontend and backend never share DB entities; they talk via explicit API schemas
 - Question bank: worker runs the pure segmenter (`app/domain/segmentation.py`) after extraction →
   `questions`/`question_options`/`passages`/`question_issues`; review via PATCH (verify blocked while
   content issues are open); re-runs keep verified/rejected questions; `exam_formats` rows only with a
-  recorded official source; topic keywords only suggest. See docs/question-bank.md.
+  recorded official source; topic keywords only suggest. Passage openers without a stated range link
+  the next question(s) and flag them `passage_range_unclear`; answer keys accept an `Ans.`/`उत्तर`
+  label after each number (and the Hindi `उत्तर कुंजी` heading, which `\b` could not end). OCR pages
+  get the two-column check from Tesseract's word boxes (`OcrResult.lines`). When the rules leave a
+  paper unreadable (`suggest_ai_read`), `documents.ai_read_suggested` (migration 0069) makes the app
+  offer "Read with AI" on the review screen. See docs/question-bank.md.
 - Question history (global Phase 2): append-only `question_revisions` (migration 0030; snapshots of wording + answer;
   `extracted`/`generated`/`baseline`/`edited`), written at every creation path and by `PATCH /questions/{id}`;
   `QuestionRead.answer_origin` (paper|reviewer|ai|none) + `paper_answer` (from the extracted snapshot);
@@ -375,7 +380,11 @@ Frontend and backend never share DB entities; they talk via explicit API schemas
   seeded in migration 0010) suggested by keyword rules within the topic, confirmed like topics; paper
   date/shift suggested from filename/first page (`app/domain/paper_date.py`), confirmed via
   `PUT /documents/{id}/paper-date`; `GET /insights/repeats` counts reviewed topics/patterns per paper and
-  confirmed year (unreviewed apart) + wording-similarity groups (`app/domain/similarity.py`, numbers masked).
+  confirmed year (unreviewed apart) + wording-similarity groups (`app/domain/similarity.py`: numbers masked;
+  a second pass masks capitalised names, and a character 4-gram pass catches OCR damage). Counts also carry
+  `last_seen_year` and `in_recent_papers` (of the 3 most recent dated papers; facts, never predictions).
+  AI pattern suggestions (`POST /ai/documents/{id}/pattern-suggestions`, migration 0070) pick from each
+  topic's own list; `pattern_suggested_by` = keywords|ai, so no-match questions are not re-asked.
   Mobile `features/insights` (Practice tab → Repeated models; `RepeatRules` shown in UI). See docs/insights.md.
   "Not repeated" (same screen, Repeated / Not repeated switch): `RepeatsReport.not_repeated` (exam only) =
   `not_seen` (visible syllabus topics with no confirmed/suggested question in the counted papers),
@@ -420,9 +429,12 @@ Frontend and backend never share DB entities; they talk via explicit API schemas
   See docs/accounts-sync.md.
 - AI (optional; off without `PREPLOOP_AI_API_KEY`): server-only `AIProvider` (`app/integrations/ai.py`,
   Anthropic SDK, default `claude-haiku-5-5`; `FakeAIProvider` in tests). Prompts/schemas/validation are pure
-  (`app/domain/ai_content.py`, versioned `PROMPT_VERSION`). AI questions = `origin=ai` rows with provenance
+  (`app/domain/ai_content.py`, versioned `PROMPT_VERSION`, now `p13`: explanation and solution prompts ask
+  for a structured walkthrough). AI questions = `origin=ai` rows with provenance
   (CHECK), unverified; AI explanations in `ai_explanations` (draft→approved), never in `questions.explanation`;
   every call logged in `ai_generations` without text. Practice uses AI only with `include_ai`; mocks never.
+  On-demand solutions: `POST /ai/questions/{id}/solution` (style standard|simple; verified source question
+  with an answer, no figure; NOTHING stored, task `solution`, migration 0071; labelled unchecked in the app).
   Paper/notes/search text goes into prompts as `<material>` blocks (`app/domain/untrusted.py`) and every system
   prompt says it is data, never instructions; the general system prompt names no exam (`tests/test_prompt_injection.py`).
   See docs/ai.md.

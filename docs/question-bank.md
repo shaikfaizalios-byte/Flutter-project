@@ -15,8 +15,8 @@ access and is unit-tested on synthetic text (`tests/test_segmentation.py`).
 | Question start | **Strong markers** `Q.12`, `Question 12`, `प्रश्न 12`. Plain `12.` / `12)` lines start a question only when the paper uses no strong markers *and* the number is the expected next one. While option *N* is expected, an `N.` line is an option. |
 | Options | Parsed separately from question boundaries: inline `(1)…(4)`, `(a)…(d)`, `(A)…(D)`, several per line, or `a.` / `A)` / `1.` at the start of a line. Labels that restart (e.g. the same options repeated in Hindi) keep the first set and raise `repeated_option_labels`, with the dropped text in the issue detail. |
 | Sections | Known subject headings (English and Hindi) or `Section/Part/खंड/भाग` + label. Sentences that merely start with "Part" are not headings (length limit). |
-| Shared passages | `Directions/Read/निर्देश` lines that name a range ("Questions 21 to 25"). The passage is linked to every question in that range, **not copied** into each stem. |
-| Answers | Inline (`Ans: 2`, `उत्तर: (2)`) or an **answer-key section** (`1-(3) 2-(b)`), joined **by question number, never by position**. Keys using letters for numbered options are mapped by position (a→1). Disagreeing answers are not guessed: `conflicting_answers`, and the answer is left unset. |
+| Shared passages | `Directions/Read/निर्देश` lines that name a range ("Questions 21 to 25"). The passage is linked to every question in that range, **not copied** into each stem. An opener that names no range ("Read the passage and answer the questions that follow", "निम्नलिखित गद्यांश को पढ़कर…") links the next question — or the next `stated_count` questions when it says how many it has — and every linked question is flagged `passage_range_unclear` for a person to check. |
+| Answers | Inline (`Ans: 2`, `उत्तर: (2)`) or an **answer-key section** (`1-(3) 2-(b)`), joined **by question number, never by position**. Keys using letters for numbered options are mapped by position (a→1). An "Ans."/"उत्तर" label after the number (`21. Ans. (3)`) is skipped. Disagreeing answers are not guessed: `conflicting_answers`, and the answer is left unset. |
 | Explanations | A `Solutions`/`Explanations`/`हल` section joined by number, or inline `Sol:` lines. |
 | Section-restarted numbering | If numbers restart in each section (`Q.1–25` per section), the key cannot be matched by number. It is not applied, and the document gets `answer_key_ambiguous_numbering`. |
 | Inline answers (CAT style) | "Correct Answer: Option 2" / "Option (4)" set the answer; an "Explanation:" or "Solution:" right after a question's answer line explains that question (an end-of-paper "Solutions" section still works). An answer that names no option ("Sentence 5", or a number for a question without options, i.e. a typed-in answer) is kept as found in `unrecognised_answer`, never mapped to an option. In a paper answering inline, "5." before the current question's answer line that continues its options is a fifth item, not the next question. |
@@ -31,6 +31,11 @@ Question level: `missing_answer`, `incomplete_options`, `empty_option`, `duplica
 `conflicting_answers`, `source_page_needs_review` (a source page was flagged during extraction or OCR),
 `unreadable_text` (characters lost from the PDF text, or a formula drawn as graphics; the question
 carries an image of itself as printed).
+
+When the rules leave a paper unreadable (no questions at all, or at least 30 % of the questions
+with a boundary, unreadable-text or flagged-page issue, out of 5+ questions), the document is
+marked `ai_read_suggested` and the review screen offers **Read with AI** without the learner
+having to find it. It is a hint only: nothing is read or sent until the learner starts it.
 
 Document level: `no_questions_found`, `numbering_gaps`, `answer_key_unmatched`,
 `answer_key_ambiguous_numbering`, `count_mismatch`, `section_count_mismatch`,
@@ -248,8 +253,10 @@ by the paper's owner".
 
 ## Known limitations
 
-- Passages without a stated question range ("Read the passage and answer the questions that follow")
-  are not detected; their text stays with the preceding question's stem.
+- Passages without a stated range are linked to the next question (or to the next N questions
+  when the passage says how many it has); every linked question carries `passage_range_unclear`
+  for the reviewer to extend or shorten. Without a stated count, further questions that belong
+  to the same passage stay unlinked until a person checks them.
 - Solutions-style papers (question, "Option 1:" lines with the text below, "Correct Answer:" and
   "Solution:" per question, e.g. CAT papers with solutions) are read: a "Solutions" title before
   the first question is ignored; text before a "Question" line becomes the question's passage

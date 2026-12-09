@@ -18,7 +18,10 @@ Only from papers **this account imported**. PrepLoop ships no papers. Every numb
 
 `GET /api/v1/insights/repeats?exam=SSC_CHSL` (`app/services/insights_service.py`) returns papers basis, per
 topic and per pattern: questions, distinct papers and per-year counts (confirmed), unreviewed counts, and
-confirmed questions without a pattern. Sorted by papers, then questions.
+confirmed questions without a pattern. Sorted by papers, then questions. Each count also carries
+`last_seen_year` (the most recent confirmed year it appeared in) and `in_recent_papers` (how many of the
+3 most recent confirmed-dated papers it appeared in; null when the report has fewer than 3 dated papers).
+Both are facts about the past, never predictions.
 
 ## Patterns (question types)
 
@@ -30,6 +33,10 @@ Reading Comprehension, most of General Awareness) have none. Edit the list with 
 - **Suggested** by the same keyword scoring as topics (`suggest_pattern`), only within the question's
   topic; ties and no match leave it empty. The reason is stored (`pattern_suggestion_reason`). Matching
   ignores spaces around hyphens, because PDF text often reads "letter -cluster".
+- **Suggested by AI**, optionally: `POST /ai/documents/{id}/pattern-suggestions` mirrors the paper
+  topic suggestions — questions with a topic but no pattern are sent in batches of 20, and the model
+  must pick a name from *that topic's own* pattern list; anything else is ignored (questions the AI
+  found nothing for are not sent again; `pattern_suggested_by = ai`).
 - Re-suggested when the topic or stem changes, after the AI topic step, and on re-parse (reviewed
   questions only gain a suggestion; a confirmed pattern is never touched).
 - **Confirmed** by approving the question, by choosing it in review (`PATCH pattern_id`, must belong to
@@ -41,10 +48,13 @@ Reading Comprehension, most of General Awareness) have none. Edit the list with 
 
 `app/domain/similarity.py` compares stems within a topic (or subject when there is no topic): case and
 Unicode folded, **numbers masked**, punctuation dropped, cosine similarity of word unigrams + bigrams.
-Pairs at 0.8 or more in **different papers** are linked into groups (union-find). This finds "the same
-question with new numbers". Groups are labelled in the app as a wording-based hint, never counted in the
-reviewed numbers, and never change a question. Names and pronouns are not masked, so the same model with
-different names can fall below the threshold.
+A pair links when that measure is 0.8+, **or** the same measure with capitalised words (English names,
+places) masked is 0.8+ — the same model with different names — **or** the cosine of character 4-grams
+over the masked tokens is 0.9+ (OCR misspellings and words run together). Pairs in **different papers**
+are linked into groups (union-find). This finds "the same question with new numbers", and now also
+"the same question with new names" and OCR-damaged repeats. Groups are labelled in the app as a
+wording-based hint, never counted in the reviewed numbers, and never change a question. Hindi names
+have no case distinction and are not masked.
 
 ## Paper dates
 
@@ -83,8 +93,10 @@ sample to build and test the importer against; it will also feed the Radar.
 
 - Results depend on how many papers are imported and reviewed; with one paper nothing "repeats".
 - Pattern suggestions cover only listed patterns (41 of 100 questions of the sample CHSL paper got one);
-  the rest stay without a type until a reviewer picks one.
-- Similarity is wording-only and per topic; it is not a semantic match.
+  AI pattern suggestions can fill more, but still only from the topic's existing list. The rest stay
+  without a type until a reviewer names one.
+- Similarity is wording- and character-level and per topic; it is not a semantic match, and it never
+  counts in the reviewed numbers.
 - The Radar needs at least two opted-in learners per shift with confirmed dates and shifts; until then it
   shows nothing. Agreement is on exact counts, so partial reviews withhold numbers rather than guess.
 

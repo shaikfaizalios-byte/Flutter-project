@@ -49,7 +49,7 @@ worker ─▶ claim oldest queued document (row lock, SKIP LOCKED, lease)
 | `ocr_found_no_text` | OCR ran but recognised nothing |
 | `ocr_failed` | Tesseract crashed or timed out on the page |
 | `ocr_unavailable` | Tesseract, or the language data it needs, is not installed |
-| `two_columns` | A text-layer page set in two columns (global Phase 8): check the question order and that no two questions were mixed. The text is stored as found, never reordered |
+| `two_columns` | A page set in two columns: check the question order and that no two questions were mixed. The text is stored as found, never reordered. Found on text-layer pages from character positions, and on OCR pages from Tesseract's word boxes |
 | `devanagari_in_english_document` | The paper was uploaded as English but this page is mostly Devanagari (it was read, or OCR'd, as English): check it, or upload it as Hindi |
 
 Each page also records `document_pages.script` (`devanagari`, `latin`, `mixed`, or `none` when it
