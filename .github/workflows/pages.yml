@@ -1,8 +1,11 @@
 # Public website (+ the web app once the API is online) on GitHub Pages.
 #
 # One-time setup by the repository owner: Settings -> Pages -> Source: "GitHub Actions".
-# The API address comes from deploy/public-api-url (https only; empty file = website only).
-# scripts/tunnel.ps1 updates it when the development tunnel's address changes.
+# The production API address comes from the PROD_API_BASE_URL repository variable (e.g.
+# https://api.preploop.online; the same variable the Release workflow builds the Android
+# app with). Without it, the address comes from deploy/public-api-url (https only; empty
+# file = website only) — scripts/tunnel.ps1 updates that file when the development
+# tunnel's address changes.
 name: Pages
 
 on:
@@ -30,7 +33,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Read the API address
-        run: echo "API_BASE_URL=$(tr -d '[:space:]' < deploy/public-api-url 2>/dev/null)" >> "$GITHUB_ENV"
+        env:
+          PROD_URL: ${{ vars.PROD_API_BASE_URL }}
+        run: |
+          if [ -n "$PROD_URL" ]; then
+            echo "API_BASE_URL=$PROD_URL" >> "$GITHUB_ENV"
+          else
+            echo "API_BASE_URL=$(tr -d '[:space:]' < deploy/public-api-url 2>/dev/null)" >> "$GITHUB_ENV"
+          fi
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"

@@ -30,9 +30,13 @@ Follow [deployment.md](deployment.md). The production settings refuse to start w
 - SMTP with TLS
 - explicit CORS
 
-- [ ] **(you)** Choose the hosting, a managed Postgres with backups and PITR, a shared volume for PDFs, an SMTP provider and a
-  domain with TLS.
-- [ ] **(you)** Put the secrets in the platform's secret store.
+- [ ] **(you)** Choose the hosting, a managed Postgres with backups and PITR, a shared volume for PDFs and an
+  SMTP provider. Domain: **preploop.online** is owned (BigRock); point `api.preploop.online` at the server
+  with an A record (Caddy obtains the certificate).
+- [ ] **(you)** Put the secrets in the platform's secret store (and in `infra/production/.env` on the server).
+- [ ] **(you)** Set the `PROD_API_BASE_URL` repository variable to `https://api.preploop.online`: the Pages
+  workflow then publishes the web app and the Release workflow builds the Android app against it.
+  `PREPLOOP_CORS_ORIGINS` on the server must contain `https://shaikfaizalios-byte.github.io`.
 - [ ] Release steps: run migrations as a one-off task, then roll out the API and worker, then smoke-test.
 - [ ] **(you)** Register the real first account **before** anyone else. The first account claims any pre-account data
   imported during development.

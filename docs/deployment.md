@@ -82,9 +82,12 @@ PostgreSQL and the shared PDF volume. Only ports 22, 80 and 443 are open.
    ```
    `deploy.sh` pulls, builds, runs migrations (the API and worker wait for them), restarts and waits for
    `/api/v1/health/ready`. Run it again for every update.
-5. **Web app**: set `API_BASE_URL` in `.github/workflows/pages.yml` to `https://<API_DOMAIN>` and push; the
-   web app is then published at `https://shaikfaizalios-byte.github.io/Flutter-project/app/`. The API's
-   `PREPLOOP_CORS_ORIGINS` must contain `https://shaikfaizalios-byte.github.io`.
+5. **Web app**: set the `PROD_API_BASE_URL` repository variable (Settings → Secrets and variables →
+   Actions → Variables) to `https://<API_DOMAIN>` and push (or run the Pages workflow manually). The
+   web app is then published at `https://shaikfaizalios-byte.github.io/Flutter-project/app/`, and the
+   API's `PREPLOOP_CORS_ORIGINS` must contain `https://shaikfaizalios-byte.github.io`. The same
+   variable is what the Release workflow builds the Android app against; the development tunnel
+   (deploy/public-api-url) is only used when the variable is unset.
 6. **First account**: register your own account first. The first account claims any data without an owner.
 7. **Backups**: `setup-server.sh` installs a nightly job (`/usr/local/bin/preploop-backup`, 14 days, in
    `/var/backups/preploop`). Copy that folder off the server as well (provider snapshots or object storage);
