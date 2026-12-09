@@ -96,6 +96,31 @@ PostgreSQL and the shared PDF volume. Only ports 22, 80 and 443 are open.
 
 Updates: OS security updates install automatically (unattended-upgrades); reboot when the kernel asks.
 
+## Free hosting: Oracle Cloud Always Free (ARM)
+
+The whole stack is multi-arch (python:3.12-slim-bookworm, postgres:17.5-bookworm, caddy alpine;
+no platform-specific runtime pins), so the same compose file runs on Oracle's free Ampere A1 ARM
+machines (up to 4 OCPUs / 24 GB RAM and 200 GB storage, free while the tier exists).
+
+1. Sign up at cloud.oracle.com (card required for verification only; pick the home region once —
+   Singapore is a common fallback when Indian regions are full). If the A1 shape reports "out of
+   capacity", upgrading the account to Pay-As-You-Go (still using only Always Free resources) is
+   the known workaround.
+2. Compute → Instances → Create instance: image **Ubuntu 24.04**, shape **Specialty and previous
+   generation → Ampere → VM.Standard.A1.Flex**, 2 OCPUs / 8 GB RAM, boot volume 200 GB, paste an SSH
+   public key (PowerShell: `ssh-keygen`), let the wizard create the VCN.
+3. Networking → Virtual cloud networks → the instance's VCN → security list: add ingress rules for
+   TCP 22 (SSH), 80 and 443 (Caddy). Nothing else needs to be reachable.
+4. Networking → IP management → Reserved public IPs: reserve one and attach it to the instance
+   (free while attached; survives reboots — use this IP in DNS).
+5. Point `api.preploop.online` at it (A record at the domain registrar), then follow
+   [Small server with docker compose](#small-server-with-docker-compose) from step 4 exactly as on
+   any VPS. The first ARM image build takes a few minutes; nothing in the setup scripts changes.
+
+Alternative with no card at all: run the stack on the development PC and expose it with a named
+Cloudflare tunnel (stable `api.<domain>` hostname; PC must stay on). Fine for the closed test,
+not recommended for production.
+
 ## Production configuration
 
 Secrets come from the platform's secret store, never from files in the image:
