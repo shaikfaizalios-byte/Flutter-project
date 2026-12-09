@@ -12,6 +12,8 @@ from typing import Protocol
 
 from PIL import Image
 
+from app.domain.figures import Box, LayoutLine
+
 
 class OcrUnavailableError(RuntimeError):
     """The OCR engine (or the requested language data) is not installed."""
@@ -27,6 +29,9 @@ class OcrResult:
     # Mean word confidence 0-100, or None when no words were recognised.
     mean_confidence: float | None
     word_count: int
+    # One LayoutLine per recognised text line, boxes in the rendered image's pixels. Used for
+    # layout checks (e.g. two-column pages); y is ignored, so boxes carry left/right only.
+    lines: tuple[LayoutLine, ...] = ()
 
 
 class OcrEngine(Protocol):
@@ -99,8 +104,10 @@ class TesseractOcrEngine:
 
 
 def parse_tesseract_tsv(tsv: str) -> OcrResult:
-    """Rebuild line-preserving text and the mean word confidence from Tesseract TSV."""
+    """Rebuild line-preserving text, the mean word confidence and per-line word boxes from
+    Tesseract TSV."""
     lines: dict[tuple[int, int, int, int], list[str]] = {}
+    boxes: dict[tuple[int, int, int, int], Box] = {}
     confidences: list[float] = []
     for row in csv.DictReader(io.StringIO(tsv), delimiter="\t", quoting=csv.QUOTE_NONE):
         word = (row.get("text") or "").strip()
@@ -118,6 +125,19 @@ def parse_tesseract_tsv(tsv: str) -> OcrResult:
         )
         lines.setdefault(key, []).append(word)
         confidences.append(conf)
-    text = "\n".join(" ".join(words) for _, words in sorted(lines.items()))
+        try:
+            word_box = Box(
+                float(row["left"]),
+                0.0,
+                float(row["left"]) + float(row["width"]),
+                0.0,
+            )
+        except (KeyError, ValueError):
+            word_box = None
+        if word_box is not None:
+            boxes[key] = word_box if key not in boxes else boxes[key].union(word_box)
+    ordered = sorted(lines.items())
+    text = "\n".join(" ".join(words) for _, words in ordered)
+    layout = tuple(LayoutLine(" ".join(words), boxes[key]) for key, words in ordered if key in boxes)
     mean = sum(confidences) / len(confidences) if confidences else None
-    return OcrResult(text=text, mean_confidence=mean, word_count=len(confidences))
+    return OcrResult(text=text, mean_confidence=mean, word_count=len(confidences), lines=layout)

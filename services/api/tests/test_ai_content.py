@@ -99,12 +99,82 @@ def test_paper_topics_prompt_lists_topics_and_truncates_questions() -> None:
     assert "Options: a | b" in prompt
 
 
+def test_paper_patterns_keep_only_names_from_each_questions_own_list() -> None:
+    data = {
+        "answers": [
+            {"number": 1, "pattern": "Mixture problem"},
+            {"number": 1, "pattern": "Other"},  # answered twice: dropped
+            {"number": 2, "pattern": "Missing-number series"},
+            {"number": 3, "pattern": "Invented type"},
+            {"number": 4, "pattern": None},
+            {"number": 9, "pattern": "Mixture problem"},  # not asked
+        ]
+    }
+    lists = {1: ["Mixture problem"], 2: ["Missing-number series"], 3: ["Anything"], 4: ["Anything"]}
+    assert ai_content.pick_paper_patterns(data, [1, 2, 3, 4], lists) == {
+        2: "Missing-number series"
+    }
+    assert ai_content.pick_paper_patterns({"answers": "x"}, [1], lists) == {}
+
+
+def test_paper_patterns_prompt_lists_each_topics_own_types() -> None:
+    prompt = ai_content.paper_patterns_prompt(
+        [
+            ai_content.PatternQuestion(1, "Some stem", "Percentage", ["Income and savings"]),
+            ai_content.PatternQuestion(2, "Another stem", "Reading Comprehension", []),
+        ]
+    )
+    assert "[1] Topic: Percentage" in prompt
+    assert "- Income and savings" in prompt
+    assert "(this topic has no named types yet)" in prompt
+    assert "never invent a name" in prompt
+
+
 def test_explanation_validation() -> None:
     assert ai_content.validate_explanation({"explanation": " Because. ", "confident": False}) == (
         "Because.",
         False,
     )
     assert ai_content.validate_explanation({"explanation": "", "confident": True}) == (None, True)
+
+
+def test_explanation_prompt_asks_for_the_structured_walkthrough() -> None:
+    prompt = ai_content.explanation_prompt(
+        stem="What is 20% of 150?", options=["20", "30", "40", "50"], correct=2, subject="Maths",
+        language="hi",
+    )
+    assert "The correct answer is option (2)." in prompt
+    assert "name the concept or method" in prompt
+    assert "step-by-step working" in prompt
+    assert "why the correct option fits" in prompt
+    assert "Hindi" in prompt
+
+
+def test_solution_prompt_has_a_standard_and_a_simple_style() -> None:
+    options = ["10", "20", "30", "40"]
+    standard = ai_content.solution_prompt(
+        stem="What is 25% of 80?", options=options, correct=2, subject=None, language="en",
+        style="standard",
+    )
+    assert "The correct answer is option (2)." in standard
+    assert "step-by-step working" in standard
+    assert "English" in standard
+    simple = ai_content.solution_prompt(
+        stem="What is 25% of 80?", options=options, correct=2, subject=None, language="en",
+        style="simple",
+    )
+    assert "plainest words" in simple
+    assert "no jargon" in simple
+
+
+def test_solution_validation() -> None:
+    assert ai_content.validate_solution({"solution": " Work. ", "confident": False}) == (
+        "Work.",
+        False,
+    )
+    assert ai_content.validate_solution({"solution": "", "confident": True}) == (None, True)
+    too_long = {"solution": "x" * (ai_content.MAX_SOLUTION + 1), "confident": True}
+    assert ai_content.validate_solution(too_long) == (None, True)
 
 
 def test_prompts_ask_for_the_learners_language() -> None:

@@ -31,6 +31,7 @@ from app.domain.errors import (
 from app.domain.rag import RagSource
 from app.domain.segmentation import same_subject
 from app.domain.study_requests import StudyRequest
+from app.domain.topics import PatternCandidate
 from app.integrations.ai import AIProvider, AIProviderError, AIResult
 from app.models.ai import AIExplanation, AIGeneration, DraftStatus
 from app.models.document import Document, DocumentStatus
@@ -55,6 +56,7 @@ from app.schemas.ai import (
     GenerateQuestionsRequest,
     GenerateQuestionsResult,
     PaperChoice,
+    PaperPatternsResult,
     PaperTopicsResult,
     QuickAnswer,
     QuickAnswerRequest,
@@ -62,6 +64,8 @@ from app.schemas.ai import (
     SearchAnswer,
     SearchAnswerRequest,
     SearchAnswerSource,
+    SolutionRead,
+    SolutionRequest,
     StudyItemRead,
     TopicDraft,
     TopicLessonRead,
@@ -533,6 +537,91 @@ class AIService:
             remaining=len(pending) - considered,
         )
 
+    def suggest_paper_patterns(self, document_id: uuid.UUID) -> PaperPatternsResult:
+        """AI pattern suggestions for a paper's questions that have a topic but no pattern
+        (the keyword rules found nothing). Questions the AI already found no pattern for are
+        not sent again. Mirrors suggest_paper_topics."""
+        provider = self._require_provider()
+        document = self._session.get(Document, document_id)
+        if document is None or document.owner_id != self._owner_id:
+            raise NotFoundError("Document not found.")
+        pending = self._session.scalars(
+            select(Question)
+            .where(
+                Question.document_id == document_id,
+                Question.owner_id == self._owner_id,
+                Question.pattern_status == TopicStatus.UNASSIGNED,
+                Question.pattern_suggested_by.is_(None),
+                Question.topic_id.is_not(None),
+                Question.verification_status != VerificationStatus.REJECTED,
+            )
+            .order_by(Question.section, Question.source_question_number, Question.id)
+            .options(selectinload(Question.topic))
+        ).all()
+        candidates = pattern_candidates(self._session, self._owner_id)
+        by_topic: dict[uuid.UUID, list[PatternCandidate]] = {}
+        for candidate in candidates:
+            by_topic.setdefault(candidate.topic_id, []).append(candidate)
+        exam = self._session.get(Exam, document.exam_code)
+        exam_name = exam.name if exam else document.exam_code
+
+        size = ai_content.PAPER_TOPICS_BATCH
+        batches = [pending[i : i + size] for i in range(0, len(pending), size)]
+        considered = suggested = 0
+        for batch in batches[:MAX_PAPER_TOPIC_BATCHES]:
+            items = [
+                ai_content.PatternQuestion(
+                    number=n,
+                    stem=q.stem,
+                    topic=q.topic.name if q.topic else "",
+                    patterns=[c.name for c in by_topic.get(q.topic_id, [])],
+                )
+                for n, q in enumerate(batch, start=1)
+            ]
+            result = self._call(
+                provider,
+                task="pattern",
+                question_id=None,
+                prompt=ai_content.paper_patterns_prompt(items, exam_name),
+                schema=ai_content.PAPER_PATTERNS_SCHEMA,
+            )
+            chosen = ai_content.pick_paper_patterns(
+                result.data,
+                [i.number for i in items],
+                {i.number: i.patterns for i in items},
+            )
+            batch_suggested = 0
+            for number, question in enumerate(batch, start=1):
+                question.pattern_suggested_by = "ai"
+                name = chosen.get(number)
+                pattern = next(
+                    (c for c in by_topic.get(question.topic_id, []) if c.name == name), None
+                )
+                if pattern is not None:
+                    question.pattern_id = pattern.id
+                    question.pattern_status = TopicStatus.SUGGESTED
+                    question.pattern_suggestion_reason = f"AI suggestion ({provider.model})"[:200]
+                    batch_suggested += 1
+            self._record(
+                provider,
+                "pattern",
+                "ok" if batch_suggested == len(batch) else "partial",
+                result,
+                None,
+                f"paper batch of {len(batch)}",
+                created=batch_suggested,
+                rejected=len(batch) - batch_suggested,
+            )
+            self._session.commit()
+            considered += len(batch)
+            suggested += batch_suggested
+        return PaperPatternsResult(
+            considered=considered,
+            suggested=suggested,
+            no_match=considered - suggested,
+            remaining=len(pending) - considered,
+        )
+
     # --- quick answers ----------------------------------------------------------------------
 
     def quick_answer(self, request: QuickAnswerRequest) -> QuickAnswer:
@@ -736,6 +825,48 @@ class AIService:
             prompt_version=ai_content.PROMPT_VERSION,
         )
 
+    def solve_question(self, question_id: uuid.UUID, request: SolutionRequest) -> SolutionRead:
+        """An on-demand step-by-step solution for a verified question with an answer. Nothing
+        is stored (the call is logged without text); the app labels it as unchecked AI. The
+        "simple" style explains in plain words for a beginner."""
+        provider = self._require_provider()
+        question = self._question(question_id)
+        self._require_verified_source(question)
+        result = self._call(
+            provider,
+            task="solution",
+            question_id=question.id,
+            prompt=ai_content.solution_prompt(
+                stem=question.stem,
+                options=[o.text for o in question.options],
+                correct=question.correct_option_position or 0,
+                subject=question.subject,
+                language=question.language,
+                style=request.style,
+            ),
+            schema=ai_content.SOLUTION_SCHEMA,
+        )
+        solution, confident = ai_content.validate_solution(result.data)
+        self._record(
+            provider,
+            "solution",
+            "ok" if solution else "invalid",
+            result,
+            question.id,
+            created=1 if solution else 0,
+            rejected=0 if solution else 1,
+        )
+        self._session.commit()
+        if solution is None:
+            raise AIUnavailableError("The AI solution was not usable. Please try again.")
+        return SolutionRead(
+            solution=solution,
+            confident=confident,
+            model=provider.model,
+            prompt_version=ai_content.PROMPT_VERSION,
+            style=request.style,
+        )
+
     def _visible_exam(self, code: str) -> Exam:
         exam = ExamRepository(self._session).get_visible(code, self._owner_id)
         if exam is None:
@@ -758,6 +889,7 @@ class AIService:
         document.ai_read_status = "queued"
         document.ai_read_pages_done = 0
         document.ai_read_error = None
+        document.ai_read_suggested = False  # the learner answered the hint
         self._session.commit()
         return DocumentRead.model_validate(document)
 

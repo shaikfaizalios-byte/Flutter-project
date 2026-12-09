@@ -40,3 +40,26 @@ def test_short_stems_are_ignored_and_groups_sorted_by_papers() -> None:
         StemItem(7, "c", "z", venn + " given below"),
     ]
     assert similar_groups(items) == [[5, 6, 7], [3, 4]]
+
+
+def test_the_same_model_with_different_names_groups() -> None:
+    a = "Ravi, Sita and Meera share Rs. 2400 in the ratio 2:3:5. How much does Meera get?"
+    b = "Amit, Rahul and Priya share Rs. 2400 in the ratio 2:3:5. How much does Priya get?"
+    items = [StemItem(1, "paper-a", "pct", a), StemItem(2, "paper-b", "pct", b)]
+    assert similar_groups(items) == [[1, 2]]
+
+
+def test_ocr_words_run_together_still_group() -> None:
+    a = "The ratio of the ages of Ram and Shyam is 3:4 and their ages add up to 70. Find Shyam age."
+    b = "The ratio oftheages of Ram and Shyam is 3:4 and theirages addup to 70. Find Shyamsage."
+    items = [StemItem(1, "paper-a", "pct", a), StemItem(2, "paper-b", "pct", b)]
+    assert similar_groups(items) == [[1, 2]]
+
+
+def test_character_grams_link_when_word_similarity_is_low() -> None:
+    # No capitalised words, so the name-masked pass equals the standard one; only the
+    # character-level measure (0.9+) links the pair, as OCR ran the words together.
+    a = "the ratio of two numbers is 3:4 and their sum is 70 find the smaller number"
+    b = "the ratio oftwo numbers is 3:4 and theirsum is 70 find thesmallernumber"
+    items = [StemItem(1, "paper-a", "pct", a), StemItem(2, "paper-b", "pct", b)]
+    assert similar_groups(items) == [[1, 2]]

@@ -109,6 +109,9 @@ class Document(Base):
     ai_read_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ai_read_pages_done: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     ai_read_error: Mapped[str | None] = mapped_column(String(40))
+    # The rules' result suggests the layout could not be read reliably: the app offers
+    # "Read with AI" on the review screen (only a hint; cleared when the reading starts).
+    ai_read_suggested: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # When the paper was held. Suggested from the file name / first page, confirmed by the
     # reviewer; year trends use confirmed values only.
     exam_year: Mapped[int | None] = mapped_column(Integer)

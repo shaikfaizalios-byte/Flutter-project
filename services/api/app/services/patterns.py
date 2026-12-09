@@ -42,9 +42,11 @@ def refresh_pattern(question: Question, candidates: list[PatternCandidate]) -> N
     question.pattern_id = suggestion.pattern_id
     question.pattern_status = TopicStatus.SUGGESTED
     question.pattern_suggestion_reason = suggestion.reason[:200]
+    question.pattern_suggested_by = "keywords"
 
 
 def clear_pattern(question: Question) -> None:
     question.pattern_id = None
     question.pattern_status = TopicStatus.UNASSIGNED
     question.pattern_suggestion_reason = None
+    question.pattern_suggested_by = None

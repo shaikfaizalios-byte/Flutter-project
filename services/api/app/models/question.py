@@ -250,6 +250,10 @@ class Question(Base):
             "pattern_status IN ('unassigned', 'suggested', 'confirmed')",
             name="pattern_status_valid",
         ),
+        CheckConstraint(
+            "pattern_suggested_by IS NULL OR pattern_suggested_by IN ('keywords', 'ai')",
+            name="pattern_suggested_by_valid",
+        ),
         CheckConstraint("answer_type IN ('choice', 'typed', 'written')", name="answer_type_valid"),
         # Only written questions (Q&A notes, interview questions) have a written model answer.
         CheckConstraint(
@@ -372,6 +376,8 @@ class Question(Base):
         String(12), default=TopicStatus.UNASSIGNED, server_default="unassigned"
     )
     pattern_suggestion_reason: Mapped[str | None] = mapped_column(String(200))
+    # Who suggested pattern_id while pattern_status is "suggested" (keywords or ai).
+    pattern_suggested_by: Mapped[str | None] = mapped_column(String(8))
     # AI provenance (origin = ai): never presented as an official question.
     ai_provider: Mapped[str | None] = mapped_column(String(32))
     ai_model: Mapped[str | None] = mapped_column(String(64))

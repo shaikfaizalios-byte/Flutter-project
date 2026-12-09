@@ -90,6 +90,29 @@ def test_parse_tesseract_tsv_rebuilds_lines_and_confidence() -> None:
 def test_parse_empty_tsv() -> None:
     result = parse_tesseract_tsv("")
     assert (result.text, result.mean_confidence, result.word_count) == ("", None, 0)
+    assert result.lines == ()
+
+
+def test_parse_tesseract_tsv_keeps_word_boxes_per_line() -> None:
+    header = "\t".join(
+        [
+            *("level", "page_num", "block_num", "par_num", "line_num", "word_num"),
+            *("left", "top", "width", "height", "conf", "text"),
+        ]
+    )
+    rows = [
+        # One line of two words on the left, one line on the right of a two-column page.
+        "5\t1\t1\t1\t1\t1\t100\t0\t50\t10\t90\tQ.1",
+        "5\t1\t1\t1\t1\t2\t170\t0\t60\t10\t80\tWhat?",
+        "5\t1\t1\t1\t2\t1\t1300\t0\t40\t10\t70\t(1)",
+        "5\t1\t1\t1\t2\t2\t1360\t0\t30\t10\t60\tx",
+    ]
+    result = parse_tesseract_tsv("\n".join([header, *rows]))
+
+    assert result.text == "Q.1 What?\n(1) x"
+    [left, right] = result.lines
+    assert (left.box.left, left.box.right) == (100, 230)
+    assert (right.box.left, right.box.right) == (1300, 1390)
 
 
 def test_missing_tesseract_is_reported_as_unavailable() -> None:

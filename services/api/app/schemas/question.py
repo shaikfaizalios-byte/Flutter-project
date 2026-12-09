@@ -439,6 +439,8 @@ class ParseSummary(BaseModel):
     topics_ai_pending: int
     # Questions with a suggested (not yet accepted) pattern.
     patterns_suggested: int
+    # Questions with a topic but no pattern, not yet sent to the AI for one.
+    patterns_ai_pending: int = 0
     sections: list[str]
     paper_date: PaperDateRead
     exam_format: ExamFormatRead | None
@@ -449,6 +451,8 @@ class ParseSummary(BaseModel):
     ai_read_pages_done: int = 0
     ai_read_error: str | None = None
     read_by_ai: int = 0  # questions read out of the paper by AI
+    # The rules' result suggests the layout could not be read reliably: offer "Read with AI".
+    ai_read_suggested: bool = False
 
 
 class TopicAcceptResult(BaseModel):

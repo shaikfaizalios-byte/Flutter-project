@@ -6,14 +6,14 @@ never "repaired" silently.
 """
 
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from app.domain.languages import LANGUAGES
 from app.domain.untrusted import UNTRUSTED_RULE, material
 
-PROMPT_VERSION = "p12"
+PROMPT_VERSION = "p13"
 MAX_GENERATED = 5
 
 # How each content language is named in prompts (from the reference list).
@@ -113,9 +113,13 @@ def explanation_prompt(
         f"Subject: {subject or 'not given'}\n"
         f"Question:\n{question}\n\n"
         f"The correct answer is option ({correct}).\n\n"
-        f"Write a short step-by-step explanation (at most 150 words) of why option "
-        f"({correct}) is correct, in {LANGUAGE_NAMES[language]}. Set confident to false if "
-        "you think the given answer may be wrong or the question is unclear."
+        f"Write the best explanation for this answer, in {LANGUAGE_NAMES[language]}, at most "
+        "200 words, exactly as a learner preparing for an exam would want it: 1) name the "
+        "concept or method in one line, 2) give the step-by-step working that leads to the "
+        "answer, 3) say in one line why the correct option fits, 4) for each wrong option, one "
+        "short line on why it fails (when the options allow), 5) end with a one-line recap of "
+        "the answer. Keep the steps simple and skip nothing essential. Set confident to false "
+        "if you think the given answer may be wrong or the question is unclear."
     )
 
 
@@ -414,6 +418,90 @@ def pick_topic(data: dict[str, Any], topics: list[str]) -> str | None:
     return by_key.get(_norm(choice))
 
 
+# --- paper patterns (question types under each topic), mirrors paper topics ------------------
+
+PAPER_PATTERNS_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "answers": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "number": {"type": "integer"},
+                    "pattern": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+                },
+                "required": ["number", "pattern"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["answers"],
+    "additionalProperties": False,
+}
+
+
+@dataclass(frozen=True, slots=True)
+class PatternQuestion:
+    number: int  # position in this batch (1-based), not the paper's question number
+    stem: str
+    topic: str
+    patterns: Sequence[str]  # the question's topic's own patterns; may be empty
+
+
+def paper_patterns_prompt(
+    items: Sequence[PatternQuestion], exam_name: str = "a competitive"
+) -> str:
+    """One block per question, with that question's topic and its topic's pattern names."""
+    blocks = []
+    for question in items:
+        patterns = (
+            "\n".join(f"- {p}" for p in question.patterns)
+            or "(this topic has no named types yet)"
+        )
+        blocks.append(
+            f"[{question.number}] Topic: {question.topic}\n"
+            f"{question.stem[:MAX_TOPIC_STEM]}\nTypes:\n{patterns}"
+        )
+    return (
+        f"These are questions from a {exam_name} exam paper, already grouped by topic. For "
+        "each question, choose the single best question type (the kind of question it is, "
+        "e.g. a mixture problem or a missing-number series) from ITS OWN list, copying the "
+        "name exactly. Use null when you are not sure, nothing fits, or the question's list "
+        "is empty; a wrong type is worse than none, and never invent a name that is not in "
+        "the list.\n\nQuestions:\n"
+        + material("\n\n".join(blocks))
+        + "\n\nAnswer once for every question number."
+    )
+
+
+def pick_paper_patterns(
+    data: dict[str, Any],
+    numbers: Sequence[int],
+    patterns_by_number: Mapping[int, Sequence[str]],
+) -> dict[int, str]:
+    """number -> exact pattern name, only for numbers asked about, answered exactly once, with
+    a name from that question's own list. Everything else is dropped (counted by the caller)."""
+    answers = data.get("answers")
+    if not isinstance(answers, list):
+        return {}
+    wanted = set(numbers)
+    seen: dict[int, int] = {}
+    chosen: dict[int, str] = {}
+    for answer in answers:
+        if not isinstance(answer, dict):
+            continue
+        number, pattern = answer.get("number"), answer.get("pattern")
+        if not isinstance(number, int) or isinstance(number, bool) or number not in wanted:
+            continue
+        seen[number] = seen.get(number, 0) + 1
+        if isinstance(pattern, str):
+            by_key = {_norm(p): p for p in patterns_by_number.get(number, [])}
+            if _norm(pattern) in by_key:
+                chosen[number] = by_key[_norm(pattern)]
+    return {n: p for n, p in chosen.items() if seen[n] == 1}
+
+
 # --- quick answers to a search (nothing is stored; shown labelled as unchecked AI) --------
 
 QUICK_ANSWER_SYSTEM = (
@@ -460,6 +548,66 @@ def validate_quick_answer(data: dict[str, Any]) -> tuple[str | None, bool]:
     text = data.get("answer")
     confident = data.get("confident") is True
     if not isinstance(text, str) or not (0 < len(text.strip()) <= MAX_QUICK_ANSWER):
+        return None, confident
+    return unicodedata.normalize("NFC", text.strip()), confident
+
+
+# --- on-demand solutions for a question (nothing is stored; shown as unchecked AI) ----------
+
+MAX_SOLUTION = 3000
+SolutionStyle = Literal["standard", "simple"]
+
+SOLUTION_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "solution": {"type": "string"},
+        "confident": {"type": "boolean"},
+    },
+    "required": ["solution", "confident"],
+    "additionalProperties": False,
+}
+
+_SOLUTION_STYLES: dict[SolutionStyle, str] = {
+    "standard": (
+        "Write the solution exactly as a learner preparing for an exam would want it, at most "
+        "200 words: 1) name the concept or method in one line, 2) give the step-by-step "
+        "working that leads to the answer, 3) say in one line why the correct option fits, "
+        "4) for each wrong option, one short line on why it fails (when the options allow), "
+        "5) end with a one-line recap of the answer."
+    ),
+    "simple": (
+        "Write the solution in the plainest words, as for a beginner: no jargon, short "
+        "sentences, one idea per step, at most 150 words. Explain every technical word "
+        "you must use."
+    ),
+}
+
+
+def solution_prompt(
+    *,
+    stem: str,
+    options: list[str],
+    correct: int,
+    subject: str | None,
+    language: str,
+    style: SolutionStyle = "standard",
+) -> str:
+    question = material(f"{stem}\n\nOptions:\n{_fmt_options(options)}")
+    return (
+        f"Subject: {subject or 'not given'}\n"
+        f"Question:\n{question}\n\n"
+        f"The correct answer is option ({correct}).\n\n"
+        f"{_SOLUTION_STYLES[style]} Write in {LANGUAGE_NAMES[language]}. "
+        "Set confident to false if you think the given answer may be wrong or the question "
+        "is unclear."
+    )
+
+
+def validate_solution(data: dict[str, Any]) -> tuple[str | None, bool]:
+    """Returns (solution or None if unusable, whether the model was confident)."""
+    text = data.get("solution")
+    confident = data.get("confident") is True
+    if not isinstance(text, str) or not (0 < len(text.strip()) <= MAX_SOLUTION):
         return None, confident
     return unicodedata.normalize("NFC", text.strip()), confident
 

@@ -111,6 +111,17 @@ class PaperTopicsResult(BaseModel):
     remaining: int
 
 
+class PaperPatternsResult(BaseModel):
+    # Questions sent to the AI in this request (at most a few batches per request).
+    considered: int
+    # Patterns suggested (unverified until a reviewer accepts them).
+    suggested: int
+    # Questions the AI left without a usable pattern (null, unknown or no list to pick from).
+    no_match: int
+    # Questions of the paper still without a pattern and not yet sent; call again for them.
+    remaining: int
+
+
 class TopicSuggestionResult(BaseModel):
     question: QuestionRead
     # False when the model found no fitting topic in the taxonomy (nothing changed).
@@ -156,6 +167,24 @@ class QuickAnswer(BaseModel):
     confident: bool
     model: str
     prompt_version: str
+
+
+class SolutionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # "standard": the full exam-style walkthrough; "simple": plain words, for a beginner.
+    style: Literal["standard", "simple"] = "standard"
+
+
+class SolutionRead(BaseModel):
+    """An on-demand step-by-step solution for a question. Not stored and not checked by
+    anyone; the app labels it as unchecked AI."""
+
+    solution: str
+    confident: bool
+    model: str
+    prompt_version: str
+    style: Literal["standard", "simple"]
 
 
 class SearchAnswerRequest(BaseModel):

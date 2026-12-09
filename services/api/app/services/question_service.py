@@ -322,6 +322,7 @@ class QuestionService:
             ai_read_status=document.ai_read_status,
             ai_read_pages_done=document.ai_read_pages_done,
             ai_read_error=document.ai_read_error,
+            ai_read_suggested=document.ai_read_suggested,
             read_by_ai=sum(q.extracted_by == "ai" for q in questions),
             segmentation_status=document.segmentation_status,
             questions_found=len(questions),
@@ -361,6 +362,13 @@ class QuestionService:
             patterns_suggested=sum(
                 q.pattern_status == TopicStatus.SUGGESTED
                 and q.pattern_id is not None
+                and q.verification_status != VerificationStatus.REJECTED
+                for q in questions
+            ),
+            patterns_ai_pending=sum(
+                q.pattern_status == TopicStatus.UNASSIGNED
+                and q.topic_id is not None
+                and q.pattern_suggested_by is None
                 and q.verification_status != VerificationStatus.REJECTED
                 for q in questions
             ),

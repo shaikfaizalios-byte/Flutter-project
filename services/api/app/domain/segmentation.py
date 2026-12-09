@@ -13,7 +13,9 @@ Paper layouts vary, so the rules are conservative:
 * Options are parsed separately from question boundaries: ``(1)..(4)``, ``(a)..(d)``,
   ``A.``/``a)`` at line start, several per line allowed.
 * Directions/passages that name a question range ("questions 21 to 25") are linked to every
-  question in that range.
+  question in that range. A passage opener without a range ("Read the passage and answer the
+  questions that follow") links the questions after it too: the next question, or the next
+  ``stated_count`` questions, flagged for a person to check.
 * Answer keys and explanations are separate sections joined **by question number**, never by
   position; numbers that do not exist are reported, not attached elsewhere.
 """
@@ -112,6 +114,8 @@ class ParsedPassage:
     pages: list[int]
     # "accompanied by four questions": how many questions the passage itself says it has.
     stated_count: int | None = None
+    # The opener named no question range: the questions linked to it carry a review flag.
+    range_unclear: bool = False
 
 
 @dataclass(slots=True)
@@ -122,6 +126,34 @@ class SegmentationResult:
     sections: list[str]
     # True when the paper marks questions with "Q.12"-style markers (plain "12." otherwise).
     strong_numbering: bool = True
+
+
+# "Read with AI" hint: the rules produced no questions, or at least this share of the
+# questions carries an issue that means the layout could not be read reliably (a boundary
+# guess, unreadable characters, or a source page that was flagged during extraction).
+AI_READ_MIN_QUESTIONS = 5
+AI_READ_ISSUE_SHARE = 0.3
+AI_READ_HINT_CODES = frozenset(
+    {
+        IssueCode.AMBIGUOUS_BOUNDARY,
+        IssueCode.UNREADABLE_TEXT,
+        IssueCode.SOURCE_PAGE_NEEDS_REVIEW,
+    }
+)
+
+
+def suggest_ai_read(
+    questions: Sequence[ParsedQuestion], document_issues: Sequence[Issue]
+) -> bool:
+    """Whether the paper is a candidate for "Read with AI" (a hint only, never automatic)."""
+    if any(issue.code == IssueCode.NO_QUESTIONS_FOUND for issue in document_issues):
+        return True
+    if len(questions) < AI_READ_MIN_QUESTIONS:
+        return False
+    hinted = sum(
+        1 for question in questions if any(i.code in AI_READ_HINT_CODES for i in question.issues)
+    )
+    return hinted / len(questions) >= AI_READ_ISSUE_SHARE
 
 
 # --- patterns --------------------------------------------------------------------------
@@ -194,7 +226,11 @@ EXPLANATION_START = re.compile(
 )
 # Key entries on one line that make it an answer-key row, wherever it appears.
 KEY_ROW_MIN_ENTRIES = 3
-ANSWER_KEY_HEADING = re.compile(r"^(?:answer\s*key|answers|उत्तर\s*कुंजी)\b", re.IGNORECASE)
+ANSWER_KEY_HEADING = re.compile(
+    # \b cannot end a Hindi word (Devanagari vowel signs are not \w), hence the split.
+    r"^(?:answer\s*key|answers)\b|^उत्तर\s*कुंजी(?!\w)",
+    re.IGNORECASE,
+)
 # A heading-only line ("Solutions", "Explanations:"); "Sol: x = 5" is an inline explanation.
 # "Answers with Explanations" (solved papers) starts the explanations too, not another key.
 EXPLANATION_HEADING = re.compile(
@@ -216,6 +252,16 @@ MULTIPLE_CORRECT_WORDING = re.compile(
     re.IGNORECASE,
 )
 PASSAGE_START = re.compile(r"^(?:directions?|read|निर्देश|पढ़)", re.IGNORECASE)
+# A passage opener that names no question range ("Read the passage ... and answer the
+# questions that follow", "निम्नलिखित गद्यांश को पढ़कर ..."): the questions after it belong to
+# it, but how many is for a person to check (flagged). A bare "Directions: ..." line (a
+# whole-paper instruction) is not one: the line must mention the passage itself.
+PASSAGE_WORD = re.compile(r"\bpassage\b|गद्यांश|परिच्छेद|अनुच्छेद", re.IGNORECASE)
+NO_RANGE_PASSAGE_OPEN = re.compile(
+    r"^(?:passage\b|(?:निम्नलिखित\s+)?(?:गद्यांश|परिच्छेद|अनुच्छेद)\b"
+    r"|(?:directions?|read|निर्देश|पढ़)\b)",
+    re.IGNORECASE,
+)
 OPTION_INLINE = re.compile(r"(?:(?<=\s)|^)\(\s*([1-9]|[a-eA-E])\s*\)\s*")
 OPTION_LINE_START = re.compile(r"^([a-eA-E])\s*[.)]\s+(.*)$")
 INLINE_ANSWER = re.compile(
@@ -232,9 +278,13 @@ INLINE_EXPLANATION = re.compile(
     rf"^(?:sol(?:ution)?|explanation|exp|हल|व्याख्या)\s*(?:[.:]|{_DASH})\s*(.*)$",
     re.IGNORECASE,
 )
+# "Ans"/"उत्तर" between a key's number and its answer ("21. Ans. (3)").
+_KEY_ANSWER_LABEL = rf"(?:(?:ans(?:wer)?|उत्तर)\s*(?:[.:;]|{_DASH})?\s*)?"
 KEY_PAIR = re.compile(
-    rf"(?:Q\.?\s*)?(\d{{1,3}})\s*(?:[.):]|{_DASH})\s*\(?\s*([1-9]|[a-eA-E])\s*\)?(?![\w])"
+    rf"(?:Q\.?\s*)?(\d{{1,3}})\s*(?:[.):]|{_DASH})\s*{_KEY_ANSWER_LABEL}\(?\s*"
+    r"([1-9]|[a-eA-E])\s*\)?(?![\w])"
     r"|(?:Q\.?\s*)?(\d{1,3})\s*\(\s*([1-9]|[a-eA-E])\s*\)",
+    re.IGNORECASE,
 )
 # Answer-key tables. Their text comes out as a row of question numbers and a row of answers
 # ("Q. No. 1 2 3 4 5" / "Ans. b c a d b"), possibly over several lines, or one cell per line
@@ -450,6 +500,16 @@ def segment(
         _handle_line(state, line)
     state.finish_question()
     _flush_key_table(state)
+    # A no-range opener that no question followed belongs to nothing: drop it and remap the
+    # passage indexes the questions keep (only unlinked passages are dropped, so every linked
+    # question's passage stays).
+    kept_passages = [p for p in state.passages if p.first_question is not None]
+    if len(kept_passages) != len(state.passages):
+        remap = {id(p): i for i, p in enumerate(kept_passages)}
+        for question in state.questions:
+            if question.passage_index is not None and question.passage_index in remap:
+                question.passage_index = remap[question.passage_index]
+        state.passages[:] = kept_passages
 
     document_issues: list[Issue] = [
         Issue(IssueCode.ANSWER_KEY_UNMATCHED, detail[:500]) for detail in state.key_issues
@@ -545,6 +605,22 @@ def _handle_line(state: _State, line: _Line) -> None:
             last_question=int(range_match.group(2)),
             pages=[line.page],
             stated_count=_stated_count(text),
+        )
+        state.passages.append(state.passage)
+        return
+    # A passage opener without a stated range. Only between questions or after a question whose
+    # options are complete, so a stem line that mentions a passage stays in its question.
+    current_done = state.current is None or len(state.current.options) >= state.expected_options
+    if NO_RANGE_PASSAGE_OPEN.match(text) and PASSAGE_WORD.search(text) and current_done:
+        state.finish_question()
+        # A passage opener without a stated range: the next question begins its questions.
+        state.passage = ParsedPassage(
+            text=text,
+            first_question=None,
+            last_question=None,
+            pages=[line.page],
+            stated_count=_stated_count(text),
+            range_unclear=True,
         )
         state.passages.append(state.passage)
         return
@@ -749,8 +825,17 @@ def _start_question(state: _State, number: int, rest: str, page: int) -> None:
     state.finish_question()
 
     passage = state.passage
-    stretched = False
-    if passage is not None and passage.last_question is not None and number > passage.last_question:
+    passage_flag: str | None = None
+    if passage is not None and passage.first_question is None:
+        # A passage opener named no question range: this question begins its questions. With a
+        # stated count ("followed by four questions") the next questions up to that count stay
+        # with it; otherwise only this one does. Flagged either way for a person to check.
+        passage.first_question = number
+        passage.last_question = number
+        if passage.stated_count is None:
+            state.passage = None
+        passage_flag = "no question range stated: check which questions this passage belongs to"
+    elif passage is not None and passage.last_question is not None and number > passage.last_question:
         # The directions name fewer questions than the passage says it has: the next questions,
         # up to that count, stay with it and are flagged for a person to check.
         if (
@@ -760,19 +845,18 @@ def _start_question(state: _State, number: int, rest: str, page: int) -> None:
             and number < passage.first_question + passage.stated_count
         ):
             passage.last_question = number
-            stretched = True
+            passage_flag = (
+                "no question range stated: check which questions this passage belongs to"
+                if passage.range_unclear
+                else "the directions name fewer questions than the passage says it has"
+            )
         else:
             state.passage = passage = None
     question = ParsedQuestion(
         number=number, section=state.section, stem="", options=[], pages=[page]
     )
-    if stretched:
-        question.issues.append(
-            Issue(
-                IssueCode.PASSAGE_RANGE_UNCLEAR,
-                "the directions name fewer questions than the passage says it has",
-            )
-        )
+    if passage_flag is not None:
+        question.issues.append(Issue(IssueCode.PASSAGE_RANGE_UNCLEAR, passage_flag))
     if (
         passage is not None
         and passage.first_question is not None

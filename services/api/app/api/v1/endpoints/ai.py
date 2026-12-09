@@ -15,12 +15,15 @@ from app.schemas.ai import (
     ExplanationReview,
     GenerateQuestionsRequest,
     GenerateQuestionsResult,
+    PaperPatternsResult,
     PaperTopicsResult,
     QuestionReport,
     QuickAnswer,
     QuickAnswerRequest,
     SearchAnswer,
     SearchAnswerRequest,
+    SolutionRead,
+    SolutionRequest,
     TopicDraft,
     TopicLessonRead,
     TopicQuizRead,
@@ -160,6 +163,18 @@ def suggest_paper_topics(document_id: uuid.UUID, service: Service) -> PaperTopic
 
 
 @router.post(
+    "/ai/documents/{document_id}/pattern-suggestions",
+    response_model=PaperPatternsResult,
+    dependencies=Limited,
+    responses=AI_ERRORS,
+    summary="Suggest question types (patterns) for a paper's questions that have none "
+    "(call again while 'remaining' > 0)",
+)
+def suggest_paper_patterns(document_id: uuid.UUID, service: Service) -> PaperPatternsResult:
+    return service.suggest_paper_patterns(document_id)
+
+
+@router.post(
     "/ai/questions/{question_id}/topic-suggestion",
     response_model=TopicSuggestionResult,
     dependencies=Limited,
@@ -214,6 +229,20 @@ def check_answer(
     question_id: uuid.UUID, body: AnswerCheckRequest, service: Service
 ) -> AnswerCheckRead:
     return service.check_answer(question_id, body)
+
+
+@router.post(
+    "/ai/questions/{question_id}/solution",
+    response_model=SolutionRead,
+    dependencies=Limited,
+    responses=AI_ERRORS,
+    summary="An on-demand step-by-step solution for a verified question with an answer "
+    "(nothing is stored; 'simple' explains in plain words)",
+)
+def solve_question(
+    question_id: uuid.UUID, body: SolutionRequest, service: Service
+) -> SolutionRead:
+    return service.solve_question(question_id, body)
 
 
 @router.post(

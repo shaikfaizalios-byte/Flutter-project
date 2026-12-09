@@ -16,7 +16,7 @@ from app.integrations.storage import LocalDocumentStorage
 from app.main import create_app
 from app.models.ai import AIGeneration
 from app.models.document import Document
-from app.models.question import Question, Topic, VerificationStatus
+from app.models.question import Question, QuestionPattern, Topic, VerificationStatus
 from app.models.user import User
 from tests.conftest import auth_headers, make_user
 from tests.fakes import FakeAIProvider
@@ -515,6 +515,105 @@ def test_paper_topics_are_suggested_in_batches_from_the_taxonomy_only(
     )
     summary = api.get(f"/api/v1/documents/{document.id}/parse-summary").json()
     assert summary["topics_ai_pending"] == 0
+
+
+def test_paper_patterns_are_suggested_from_each_topics_own_list(
+    api: TestClient, ai: FakeAIProvider, db_session: Session, document: Document
+) -> None:
+    topic = db_session.scalar(
+        select(Topic).where(Topic.name == "Percentage", Topic.owner_id.is_(None))
+    )
+    assert topic is not None
+    candidates = list(
+        db_session.scalars(
+            select(QuestionPattern).where(QuestionPattern.topic_id == topic.id)
+        ).all()
+    )
+    assert candidates
+    chosen = candidates[0]
+    with_pattern = make_question(db_session, document, topic=topic)
+    invented = make_question(db_session, document, topic=topic)
+    rejected = make_question(
+        db_session, document, topic=topic, status=VerificationStatus.REJECTED
+    )
+    db_session.flush()
+    ai.responses.append(
+        {
+            "answers": [
+                {"number": 1, "pattern": chosen.name.lower()},
+                {"number": 2, "pattern": "Invented type"},
+            ]
+        }
+    )
+
+    response = api.post(f"/api/v1/ai/documents/{document.id}/pattern-suggestions")
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {"considered": 2, "suggested": 1, "no_match": 1, "remaining": 0}
+    prompt = ai.calls[0].prompt
+    assert f"Topic: {topic.name}" in prompt
+    assert f"- {chosen.name}" in prompt
+    assert rejected.stem not in prompt  # rejected questions are not sent
+    read = api.get(f"/api/v1/questions/{with_pattern.id}").json()
+    assert read["pattern"]["name"] == chosen.name
+    assert read["pattern_status"] == "suggested"
+    assert read["pattern_suggestion_reason"] == "AI suggestion (fake-model-1)"
+    assert api.get(f"/api/v1/questions/{invented.id}").json()["pattern"] is None
+
+    # Questions the AI could not place are not sent again.
+    again = api.post(f"/api/v1/ai/documents/{document.id}/pattern-suggestions").json()
+    assert again == {"considered": 0, "suggested": 0, "no_match": 0, "remaining": 0}
+    assert len(ai.calls) == 1
+    [generation] = db_session.scalars(select(AIGeneration)).all()
+    assert (generation.task, generation.items_created, generation.items_rejected) == (
+        "pattern",
+        1,
+        1,
+    )
+
+
+def test_on_demand_solutions_are_labelled_and_never_stored(
+    api: TestClient, ai: FakeAIProvider, db_session: Session, document: Document
+) -> None:
+    question = make_question(db_session, document, stem="What is 20% of 150?")
+    ai.responses.append(
+        {"solution": "Step 1: take 20% of 150. Step 2: 150 × 20 / 100 = 30. Answer: (2) 30.",
+         "confident": True}
+    )
+
+    response = api.post(f"/api/v1/ai/questions/{question.id}/solution", json={"style": "standard"})
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["solution"].startswith("Step 1")
+    assert (data["confident"], data["style"], data["model"]) == (True, "standard", "fake-model-1")
+    prompt = ai.calls[0].prompt
+    assert "What is 20% of 150?" in prompt
+    assert "The correct answer is option (1)." in prompt
+    assert "step-by-step working" in prompt
+
+    ai.responses.append({"solution": "Plain words, one idea per step.", "confident": True})
+    simple = api.post(f"/api/v1/ai/questions/{question.id}/solution", json={"style": "simple"})
+    assert simple.status_code == 200, simple.text
+    assert simple.json()["style"] == "simple"
+    assert "no jargon" in ai.calls[1].prompt
+
+    # Nothing stored: only the generation log rows exist (no explanation attached).
+    rows = db_session.scalars(select(AIGeneration).where(AIGeneration.task == "solution")).all()
+    assert [r.question_id for r in rows] == [question.id, question.id]
+    assert len(ai.calls) == 2
+
+
+def test_solutions_need_a_verified_source_question_with_an_answer(
+    api: TestClient, db_session: Session, document: Document
+) -> None:
+    unverified = make_question(db_session, document, status=VerificationStatus.UNVERIFIED)
+    no_answer = make_question(db_session, document, answer=None)
+    with_figure = make_question(db_session, document, image=True)
+
+    for question in (unverified, no_answer, with_figure):
+        response = api.post(f"/api/v1/ai/questions/{question.id}/solution", json={})
+        assert response.status_code == 422, response.text
+        assert response.json()["error"]["code"] == "not_eligible"
 
 
 def test_reporting_sends_a_question_back_to_review(

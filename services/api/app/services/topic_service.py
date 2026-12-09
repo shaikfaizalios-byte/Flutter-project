@@ -621,6 +621,7 @@ class TopicService:
                 pattern_id=None,
                 pattern_status=TopicStatus.UNASSIGNED,
                 pattern_suggestion_reason=None,
+                pattern_suggested_by=None,
             )
         )
         self._session.delete(pattern)

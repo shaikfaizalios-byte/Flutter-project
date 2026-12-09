@@ -13,6 +13,7 @@ from app.domain.segmentation import (
     check_against_format,
     same_subject,
     segment,
+    suggest_ai_read,
 )
 
 
@@ -870,3 +871,178 @@ def test_directions_naming_qs_start_a_passage() -> None:
     [passage] = result.passages
     assert (passage.first_question, passage.last_question) == (5, 6)
     assert by_number(result, 5).passage_index == 0 and by_number(result, 6).passage_index == 0
+
+
+def test_a_passage_without_a_range_links_the_next_question_and_flags_it() -> None:
+    result = run(
+        """
+        Read the passage carefully and answer the questions that follow.
+        The river was calm. Farmers depended on it.
+        Q.21 What was calm?
+        (1) Sea (2) River (3) Lake (4) Pond
+        Q.22 Who depended on it?
+        (1) Farmers (2) Kings (3) Traders (4) Priests
+        """
+    )
+
+    [passage] = result.passages
+    assert (passage.first_question, passage.last_question) == (21, 21)
+    assert passage.range_unclear
+    assert "The river was calm." in passage.text
+    assert by_number(result, 21).passage_index == 0
+    # Without a stated count only the next question is linked; the rest is a person's call.
+    assert by_number(result, 22).passage_index is None
+    flagged = [q.number for q in result.questions if "passage_range_unclear" in codes(q.issues)]
+    assert flagged == [21]
+    assert "river was calm" not in by_number(result, 21).stem
+
+
+def test_a_passage_without_a_range_but_a_stated_count_links_that_many_questions() -> None:
+    result = run(
+        """
+        Read the passage below. It is followed by four questions.
+        Electronic music met resistance. Composers answered it.
+        16. What relation does the problem in paragraph 2 have to the
+        questions at the beginning of the passage?
+        1. One
+        2. Two
+        3. Three
+        4. Four
+        17. What does the phrase suggest?
+        1. a
+        2. b
+        3. c
+        4. d
+        18. The goal of the author is to:
+        1. a
+        2. b
+        3. c
+        4. d
+        19. Which is true?
+        1. a
+        2. b
+        3. c
+        4. d
+        20. A question about something else?
+        1. a
+        2. b
+        3. c
+        4. d
+        """
+    )
+
+    [passage] = result.passages
+    assert (passage.first_question, passage.last_question) == (16, 19)
+    assert passage.range_unclear
+    assert [q.number for q in result.questions if q.passage_index == 0] == [16, 17, 18, 19]
+    flagged = [q.number for q in result.questions if "passage_range_unclear" in codes(q.issues)]
+    assert flagged == [16, 17, 18, 19]
+    assert by_number(result, 20).passage_index is None
+
+
+def test_a_hindi_passage_without_a_range_links_the_next_question_and_flags_it() -> None:
+    result = run(
+        """
+        निम्नलिखित गद्यांश को पढ़कर नीचे दिए गए प्रश्नों के उत्तर दीजिए।
+        किसान खेत में काम करता था।
+        प्रश्न 21. किसान कहाँ काम करता था?
+        (1) खेत (2) घर (3) बाज़ार (4) मंदिर
+        प्रश्न 22. अगला प्रश्न?
+        (1) a (2) b (3) c (4) d
+        """
+    )
+
+    [passage] = result.passages
+    assert (passage.first_question, passage.last_question) == (21, 21)
+    assert "किसान खेत में काम करता था।" in passage.text
+    assert by_number(result, 21).passage_index == 0
+    assert by_number(result, 22).passage_index is None
+    flagged = [q.number for q in result.questions if "passage_range_unclear" in codes(q.issues)]
+    assert flagged == [21]
+
+
+def test_directions_without_a_passage_are_not_a_passage() -> None:
+    result = run(
+        """
+        Directions: solve all the questions.
+        Q.1 Select the odd one out.
+        (1) Apple (2) Mango (3) Potato (4) Banana
+        """
+    )
+
+    assert result.passages == []
+    assert by_number(result, 1).stem == "Select the odd one out."
+
+
+def test_an_orphan_no_range_opener_after_the_last_question_is_dropped() -> None:
+    result = run(
+        """
+        Q.1 Select the odd one out.
+        (1) Apple (2) Mango (3) Potato (4) Banana
+        Read the passage below and answer the questions that follow.
+        """
+    )
+
+    assert result.passages == []
+    # The trailing opener is not part of the last question's stem.
+    assert by_number(result, 1).stem == "Select the odd one out."
+
+
+def question(number: int) -> ParsedQuestion:
+    return ParsedQuestion(number=number, section=None, stem="s", options=[], pages=[1])
+
+
+def test_ai_read_is_suggested_when_no_questions_are_found() -> None:
+    assert suggest_ai_read([], [Issue(IssueCode.NO_QUESTIONS_FOUND)])
+
+
+def test_ai_read_is_suggested_when_many_questions_have_layout_issues() -> None:
+    questions = [question(n) for n in range(10)]
+    for q in questions[:4]:
+        q.issues.append(Issue(IssueCode.AMBIGUOUS_BOUNDARY))
+    for q in questions[4:8]:
+        q.issues.append(Issue(IssueCode.SOURCE_PAGE_NEEDS_REVIEW))
+
+    assert suggest_ai_read(questions, [])  # 8 of 10 could not be read reliably
+    assert not suggest_ai_read(questions[:4], [])  # under the minimum question count
+
+
+def test_ai_read_is_not_suggested_for_a_mostly_clean_paper() -> None:
+    questions = [question(n) for n in range(10)]
+    questions[0].issues.append(Issue(IssueCode.AMBIGUOUS_BOUNDARY))
+    questions[1].issues.append(Issue(IssueCode.UNREADABLE_TEXT))
+
+    assert not suggest_ai_read(questions, [Issue(IssueCode.NUMBERING_GAPS)])  # 2 of 10
+    assert not suggest_ai_read([], [])  # nothing to read
+
+
+def test_answer_key_accepts_an_answer_label_after_each_number() -> None:
+    result = run(
+        """
+        Q.21 First?
+        (1) a (2) b (3) c (4) d
+        Q.22 Second?
+        (1) a (2) b (3) c (4) d
+        Answer Key
+        21. Ans. (3)  22. Ans. (1)
+        """
+    )
+
+    assert by_number(result, 21).answer_position == 3
+    assert by_number(result, 22).answer_position == 1
+
+
+def test_answer_key_accepts_the_hindi_answer_label() -> None:
+    result = run(
+        """
+        Q.21 First?
+        (1) a (2) b (3) c (4) d
+        Q.22 Second?
+        (1) a (2) b (3) c (4) d
+        उत्तर कुंजी
+        21. उत्तर (3)  22. उत्तर (1)
+        """
+    )
+
+    assert by_number(result, 21).answer_position == 3
+    assert by_number(result, 22).answer_position == 1

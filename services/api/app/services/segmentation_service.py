@@ -42,6 +42,7 @@ from app.domain.segmentation import (
     check_against_format,
     content_issues,
     segment,
+    suggest_ai_read,
 )
 from app.domain.text_quality import math_layout_problems, normalize_text, unreadable_char_count
 from app.domain.topics import TopicCandidate, subject_for_section, suggest_topic
@@ -165,6 +166,12 @@ class SegmentationService:
                     sections=[(s["subject"], int(s["questions"])) for s in exam_format.sections],
                 )
             )
+        # Offer "Read with AI" when the rules could not read the layout reliably (a hint for
+        # the app; cleared when the learner starts a reading).
+        document.ai_read_suggested = (
+            document.ai_read_status == "none"
+            and suggest_ai_read(result.questions, result.document_issues)
+        )
 
         kept = self._session.scalars(
             select(Question).where(

@@ -4,6 +4,7 @@ from typing import Any
 
 from PIL import Image
 
+from app.domain.figures import LayoutLine
 from app.integrations.ai import AIProviderError, AIResult, WebSearchHit
 from app.integrations.email import OutgoingEmail
 from app.integrations.ocr import OcrFailedError, OcrResult, OcrUnavailableError
@@ -17,6 +18,8 @@ class FakeOcrEngine:
     confidence: float | None = 91.0
     mode: str = "ok"  # "ok" | "unavailable" | "failed"
     calls: list[tuple[tuple[int, int], str]] = field(default_factory=list)
+    # Word boxes of recognised lines, in the rendered image's pixels (layout checks).
+    lines: tuple[LayoutLine, ...] = ()
 
     def recognize(self, image: Image.Image, *, languages: str, timeout_seconds: float) -> OcrResult:
         self.calls.append((image.size, languages))
@@ -25,7 +28,10 @@ class FakeOcrEngine:
         if self.mode == "failed":
             raise OcrFailedError("crashed")
         return OcrResult(
-            text=self.text, mean_confidence=self.confidence, word_count=len(self.text.split())
+            text=self.text,
+            mean_confidence=self.confidence,
+            word_count=len(self.text.split()),
+            lines=self.lines,
         )
 
 

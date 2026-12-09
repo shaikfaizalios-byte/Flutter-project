@@ -143,6 +143,9 @@ def test_report_counts_reviewed_apart_from_suggestions_with_its_basis(
         "papers": 3,
         "marks": None,
         "years": [{"year": 2019, "questions": 2}, {"year": 2021, "questions": 2}],
+        # Only 2 dated papers in the report: no "recent papers" window yet.
+        "last_seen_year": 2021,
+        "in_recent_papers": None,
     }
     assert topic["unreviewed"] == 1
     assert topic["without_pattern"] == 1  # the one whose pattern is only suggested
@@ -170,6 +173,33 @@ def test_empty_report(db_client: TestClient) -> None:
     report = _report(db_client)
     assert report["papers"]["total"] == 0
     assert report["topics"] == [] and report["similar_groups"] == []
+
+
+def test_counts_say_when_a_topic_was_last_seen_and_how_recent(
+    db_client: TestClient, db_session: Session, user: User
+) -> None:
+    venn = _topic(db_session, "Venn Diagrams")
+    other = _topic(db_session, "Percentage")
+    p2020 = _paper(db_session, user, "chsl-2020.pdf", 2020, confirmed=True)
+    p2022 = _paper(db_session, user, "chsl-2022.pdf", 2022, confirmed=True)
+    p2023 = _paper(db_session, user, "chsl-2023.pdf", 2023, confirmed=True)
+    _question(db_session, p2020, topic=venn)
+    _question(db_session, p2022, topic=venn)
+    _question(db_session, p2023, topic=venn)
+    # "Percentage" missed the oldest of the three recent papers.
+    _question(db_session, p2022, topic=other)
+    _question(db_session, p2023, topic=other)
+
+    report = _report(db_client)
+    by_name = {t["name"]: t for t in report["topics"]}
+
+    venn_counts = by_name["Venn Diagrams"]["confirmed"]
+    assert venn_counts["last_seen_year"] == 2023
+    assert venn_counts["in_recent_papers"] == 3  # all three dated papers
+
+    other_counts = by_name["Percentage"]["confirmed"]
+    assert other_counts["last_seen_year"] == 2023
+    assert other_counts["in_recent_papers"] == 2  # 2023 and 2022, not 2020
 
 
 def test_paper_date_is_confirmed_by_the_reviewer(

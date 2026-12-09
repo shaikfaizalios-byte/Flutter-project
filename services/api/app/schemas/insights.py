@@ -18,6 +18,11 @@ class RepeatCounts(BaseModel):
     marks: float | None = None
     # Only papers with a confirmed date; questions from undated papers count above but not here.
     years: list[YearCount]
+    # The most recent confirmed year among these papers; None when none is dated.
+    last_seen_year: int | None = None
+    # Papers among the 3 most recent confirmed-dated papers of the report; None when the
+    # report has fewer than 3 dated papers (the window would be arbitrary). Facts only.
+    in_recent_papers: int | None = None
 
 
 class PatternRepeat(BaseModel):

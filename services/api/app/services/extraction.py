@@ -137,6 +137,10 @@ def _read_page(
         return _fallback(page_number, layer_text, (*verdict.reasons, ReviewReason.OCR_EMPTY))
 
     reasons: list[str] = []
+    # Scanned pages can be two-column too: the word boxes Tesseract returns are checked with
+    # the same rule as text-layer pages (boxes are in the rendered image's pixels).
+    if result.lines and two_columns(result.lines, image.width):
+        reasons.append(ReviewReason.TWO_COLUMNS)
     if result.mean_confidence is None or result.mean_confidence < settings.ocr_min_confidence:
         reasons.append(ReviewReason.LOW_OCR_CONFIDENCE)
     if meaningful_char_count(ocr_text) < settings.text_layer_min_chars:

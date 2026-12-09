@@ -10,9 +10,9 @@ are reported separately as suggestions.
 
 import uuid
 from collections import Counter, defaultdict
-from collections.abc import Hashable, Iterable, Mapping, Sequence
+from collections.abc import Collection, Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Literal
 
 from sqlalchemy import and_, or_, select
@@ -50,6 +50,7 @@ from app.services.syllabus_tree_service import syllabus_scope
 from app.services.topic_service import visible_topics
 
 MAX_SIMILAR_GROUPS = 50
+RECENT_PAPERS = 3  # the "seen in recent papers" window: the most recent dated papers
 
 RepeatScope = Literal["mine", "shared", "all"]
 EXCERPT_CHARS = 160
@@ -71,16 +72,24 @@ class _Row:
 
 
 def _counts(
-    rows: Iterable[_Row], years: dict[uuid.UUID, int], units: Mapping[uuid.UUID, Hashable]
+    rows: Iterable[_Row],
+    years: dict[uuid.UUID, int],
+    units: Mapping[uuid.UUID, Hashable],
+    recent: Collection[uuid.UUID] | None = None,
 ) -> RepeatCounts:
     rows = list(rows)
     per_year = Counter(years[r.document_id] for r in rows if r.document_id in years)
     marks = [r.marks for r in rows if r.marks is not None]
+    in_recent = (
+        len({units[r.document_id] for r in rows if r.document_id in recent}) if recent else None
+    )
     return RepeatCounts(
         questions=len(rows),
         papers=len({units[r.document_id] for r in rows}),
         marks=sum(marks) if marks else None,
         years=[YearCount(year=y, questions=n) for y, n in sorted(per_year.items())],
+        last_seen_year=max(per_year) if per_year else None,
+        in_recent_papers=in_recent,
     )
 
 
@@ -154,6 +163,17 @@ class InsightsService:
             for d in documents
             if d.paper_date_status == "confirmed" and d.exam_year is not None
         }
+        # The most recent dated papers: the window "seen in recent papers" counts against.
+        dated_documents = sorted(
+            (d for d in documents if d.id in years),
+            key=lambda d: (d.exam_year or 0, d.exam_date or date.min),
+            reverse=True,
+        )
+        recent = (
+            {d.id for d in dated_documents[:RECENT_PAPERS]}
+            if len(dated_documents) >= RECENT_PAPERS
+            else None
+        )
         counting_unit = profile_for(self._session, exam_code).counting_unit
         units: dict[uuid.UUID, Hashable] = {
             d.id: unit_key(
@@ -190,7 +210,7 @@ class InsightsService:
                 undated=counted - dated,
                 years=sorted(set(years.values())),
             ),
-            topics=self._topics(rows, years, topics, patterns, units),
+            topics=self._topics(rows, years, topics, patterns, units, recent),
             similar_groups=self._similar(rows, years, filenames, topics),
             similarity_threshold=THRESHOLD,
             not_repeated=self._not_repeated(rows, exam_code, patterns, documents, years)
@@ -269,6 +289,7 @@ class InsightsService:
         topics: dict[uuid.UUID, Topic],
         patterns: dict[uuid.UUID, QuestionPattern],
         units: Mapping[uuid.UUID, Hashable],
+        recent: Collection[uuid.UUID] | None,
     ) -> list[TopicRepeat]:
         by_topic: dict[uuid.UUID, list[_Row]] = defaultdict(list)
         for row in rows:
@@ -298,7 +319,7 @@ class InsightsService:
                     PatternRepeat(
                         pattern_id=pattern_id,
                         name=patterns[pattern_id].name,
-                        confirmed=_counts(p_confirmed, years, units),
+                        confirmed=_counts(p_confirmed, years, units, recent),
                         unreviewed=len(p_rows) - len(p_confirmed),
                     )
                 )
@@ -310,7 +331,7 @@ class InsightsService:
                     topic_id=topic_id,
                     subject=topic.subject,
                     name=topic.name,
-                    confirmed=_counts(confirmed, years, units),
+                    confirmed=_counts(confirmed, years, units, recent),
                     unreviewed=unreviewed,
                     patterns=pattern_items,
                     without_pattern=sum(r.id not in patterned for r in confirmed),
