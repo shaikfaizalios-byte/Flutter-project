@@ -22,6 +22,8 @@ class RepeatCounts {
     required this.papers,
     this.years = const [],
     this.marks,
+    this.lastSeenYear,
+    this.inRecentPapers,
   });
 
   factory RepeatCounts.fromJson(Map<String, dynamic> json) => RepeatCounts(
@@ -31,6 +33,8 @@ class RepeatCounts {
     years: [
       for (final y in json['years'] as List<dynamic>) YearCount.fromJson(y as Map<String, dynamic>),
     ],
+    lastSeenYear: json['last_seen_year'] as int?,
+    inRecentPapers: json['in_recent_papers'] as int?,
   );
 
   final int questions;
@@ -41,6 +45,13 @@ class RepeatCounts {
 
   /// Only papers with a confirmed date.
   final List<YearCount> years;
+
+  /// The most recent confirmed year it appeared in (null when none is dated).
+  final int? lastSeenYear;
+
+  /// How many of the 3 most recent confirmed-dated papers it appeared in (null when the
+  /// report has fewer than 3 dated papers). A fact, never a prediction.
+  final int? inRecentPapers;
 }
 
 @immutable

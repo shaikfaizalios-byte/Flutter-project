@@ -2403,6 +2403,16 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String patternsAiSuggest(int count) {
+    return 'Suggest types with AI ($count questions)';
+  }
+
+  @override
+  String patternsAiDone(int suggested, int noMatch) {
+    return 'AI suggested $suggested types. $noMatch questions had no match.';
+  }
+
+  @override
   String get topicsRulesNote =>
       'Suggestions come from keyword rules (and the AI if you ask). Each one shows why it was made.';
 
@@ -2485,6 +2495,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String repeatsByYear(String years) {
     return 'By year: $years';
+  }
+
+  @override
+  String repeatsLastSeen(int year) {
+    return 'Last seen: $year';
+  }
+
+  @override
+  String repeatsInRecent(int count) {
+    return 'In $count of the last 3 papers';
   }
 
   @override
@@ -3403,6 +3423,28 @@ class AppLocalizationsEn extends AppLocalizations {
       'AI can misread. Questions whose wording isn\'t on the page, and questions from scanned pages, are flagged: compare them with the source page before verifying.';
 
   @override
+  String get aiReadSuggestedHint =>
+      'PrepLoop couldn\'t read this paper\'s layout reliably. Let AI read the pages so you can check the questions.';
+
+  @override
+  String get solutionButton => 'Solution';
+
+  @override
+  String get solutionStandard => 'Step by step';
+
+  @override
+  String get solutionSimple => 'In simple words';
+
+  @override
+  String get solutionAiLabel => 'AI-generated solution · not checked';
+
+  @override
+  String get solutionNotConfident => 'The AI is not confident this solution is correct.';
+
+  @override
+  String get solutionFailed => 'Couldn\'t get a solution. Please try again.';
+
+  @override
   String get questionReadByAi => 'Read by AI';
 
   @override
@@ -3876,6 +3918,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get plusPromptRead => 'Reading papers with AI is part of PrepLoop Plus.';
+
+  @override
+  String get plusPromptSolution => 'Step-by-step AI solutions are part of PrepLoop Plus.';
 
   @override
   String get todayTitle => 'Today';

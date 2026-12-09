@@ -3927,6 +3927,18 @@ abstract class AppLocalizations {
   /// **'AI suggested {suggested} topics. {noMatch} questions had no match.'**
   String topicsAiDone(int suggested, int noMatch);
 
+  /// No description provided for @patternsAiSuggest.
+  ///
+  /// In en, this message translates to:
+  /// **'Suggest types with AI ({count} questions)'**
+  String patternsAiSuggest(int count);
+
+  /// No description provided for @patternsAiDone.
+  ///
+  /// In en, this message translates to:
+  /// **'AI suggested {suggested} types. {noMatch} questions had no match.'**
+  String patternsAiDone(int suggested, int noMatch);
+
   /// No description provided for @topicsRulesNote.
   ///
   /// In en, this message translates to:
@@ -4052,6 +4064,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'By year: {years}'**
   String repeatsByYear(String years);
+
+  /// No description provided for @repeatsLastSeen.
+  ///
+  /// In en, this message translates to:
+  /// **'Last seen: {year}'**
+  String repeatsLastSeen(int year);
+
+  /// No description provided for @repeatsInRecent.
+  ///
+  /// In en, this message translates to:
+  /// **'In {count} of the last 3 papers'**
+  String repeatsInRecent(int count);
 
   /// No description provided for @repeatsPractise.
   ///
@@ -5559,6 +5583,48 @@ abstract class AppLocalizations {
   /// **'AI can misread. Questions whose wording isn\'t on the page, and questions from scanned pages, are flagged: compare them with the source page before verifying.'**
   String get aiReadDoneMessage;
 
+  /// No description provided for @aiReadSuggestedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'PrepLoop couldn\'t read this paper\'s layout reliably. Let AI read the pages so you can check the questions.'**
+  String get aiReadSuggestedHint;
+
+  /// No description provided for @solutionButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Solution'**
+  String get solutionButton;
+
+  /// No description provided for @solutionStandard.
+  ///
+  /// In en, this message translates to:
+  /// **'Step by step'**
+  String get solutionStandard;
+
+  /// No description provided for @solutionSimple.
+  ///
+  /// In en, this message translates to:
+  /// **'In simple words'**
+  String get solutionSimple;
+
+  /// No description provided for @solutionAiLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'AI-generated solution · not checked'**
+  String get solutionAiLabel;
+
+  /// No description provided for @solutionNotConfident.
+  ///
+  /// In en, this message translates to:
+  /// **'The AI is not confident this solution is correct.'**
+  String get solutionNotConfident;
+
+  /// No description provided for @solutionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t get a solution. Please try again.'**
+  String get solutionFailed;
+
   /// No description provided for @questionReadByAi.
   ///
   /// In en, this message translates to:
@@ -6302,6 +6368,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Reading papers with AI is part of PrepLoop Plus.'**
   String get plusPromptRead;
+
+  /// No description provided for @plusPromptSolution.
+  ///
+  /// In en, this message translates to:
+  /// **'Step-by-step AI solutions are part of PrepLoop Plus.'**
+  String get plusPromptSolution;
 
   /// No description provided for @todayTitle.
   ///

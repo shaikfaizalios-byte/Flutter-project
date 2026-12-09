@@ -585,6 +585,10 @@ class _TopicCard extends ConsumerWidget {
         children: [
           if (topic.confirmed.years.isNotEmpty)
             Text(l10n.repeatsByYear(_years(topic.confirmed.years)), style: small),
+          if (topic.confirmed.lastSeenYear != null)
+            Text(l10n.repeatsLastSeen(topic.confirmed.lastSeenYear!), style: small),
+          if (topic.confirmed.inRecentPapers != null)
+            Text(l10n.repeatsInRecent(topic.confirmed.inRecentPapers!), style: small),
           for (final pattern in topic.patterns)
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -594,6 +598,10 @@ class _TopicCard extends ConsumerWidget {
                   _counts(l10n, pattern.confirmed, basis, sessions: sessions),
                   if (pattern.confirmed.years.isNotEmpty)
                     l10n.repeatsByYear(_years(pattern.confirmed.years)),
+                  if (pattern.confirmed.lastSeenYear != null)
+                    l10n.repeatsLastSeen(pattern.confirmed.lastSeenYear!),
+                  if (pattern.confirmed.inRecentPapers != null)
+                    l10n.repeatsInRecent(pattern.confirmed.inRecentPapers!),
                   if (pattern.unreviewed > 0) l10n.repeatsUnreviewed(pattern.unreviewed),
                 ].join('\n'),
               ),

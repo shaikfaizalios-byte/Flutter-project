@@ -166,6 +166,37 @@ class FakeAiRepository implements AiRepository {
     return step;
   }
 
+  /// Steps returned by [suggestPaperPatterns], in order (the last one repeats).
+  List<PaperPatternsResult> patternSteps = const [
+    PaperPatternsResult(considered: 2, suggested: 1, noMatch: 1, remaining: 0),
+  ];
+
+  @override
+  Future<PaperPatternsResult> suggestPaperPatterns(String documentId) async {
+    calls.add('paper-patterns:$documentId');
+    _maybeFail();
+    final step = patternSteps.first;
+    if (patternSteps.length > 1) patternSteps = patternSteps.sublist(1);
+    return step;
+  }
+
+  /// What the next solutions return.
+  String solutionText = 'Step 1: take 20% of 150. Step 2: 150 × 20 / 100 = 30.';
+  final solvedFor = <(String questionId, bool simple)>[];
+
+  @override
+  Future<Solution> solveQuestion(String questionId, {required bool simple}) async {
+    calls.add('solve:$questionId:$simple');
+    solvedFor.add((questionId, simple));
+    _maybeFail();
+    return Solution(
+      solution: solutionText,
+      confident: confident,
+      model: 'fake-model',
+      simple: simple,
+    );
+  }
+
   @override
   Future<BankQuestion> report(String questionId, ReportReason reason, {String note = ''}) async {
     reports.add((questionId, reason, note));

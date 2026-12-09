@@ -7,9 +7,13 @@ import '../../../app/app_features.dart';
 import '../../../app/theme/app_spacing.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/localization/generated/app_localizations.dart';
+import '../../../core/utils/app_log.dart';
 import '../../../core/utils/clock.dart';
 import '../../../core/widgets/empty_state.dart';
+import '../../ai/application/ai_providers.dart';
+import '../../ai/data/ai_repository.dart';
 import '../../ai/presentation/ai_widgets.dart';
+import '../../plus/presentation/plus_prompt.dart';
 import '../../question_bank/domain/question.dart';
 import '../../question_bank/presentation/figure_view.dart';
 import '../../question_bank/presentation/question_widgets.dart';
@@ -643,6 +647,7 @@ class _FeedbackPanel extends ConsumerWidget {
               if (feedback.explanationByAi) AiLabel(l10n.aiExplanationLabel),
               RichQuestionText(feedback.explanation!),
             ],
+            if (item.questionId != null) _SolutionSection(questionId: item.questionId!),
             if (feedback.isCorrect == false) ...[
               const SizedBox(height: AppSpacing.sm),
               Text(l10n.mistakeAsk, style: Theme.of(context).textTheme.labelLarge),
@@ -665,6 +670,86 @@ class _FeedbackPanel extends ConsumerWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Asks the AI for a step-by-step solution on demand. Nothing is stored; the answer is
+/// labelled as unchecked AI. "In simple words" re-asks in the plain style.
+class _SolutionSection extends ConsumerStatefulWidget {
+  const _SolutionSection({required this.questionId});
+
+  final String questionId;
+
+  @override
+  ConsumerState<_SolutionSection> createState() => _SolutionSectionState();
+}
+
+class _SolutionSectionState extends ConsumerState<_SolutionSection> {
+  Solution? _solution;
+  bool _loading = false;
+
+  Future<void> _load({required bool simple}) async {
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _loading = true);
+    try {
+      final solution = await ref
+          .read(aiRepositoryProvider)
+          .solveQuestion(widget.questionId, simple: simple);
+      if (mounted) setState(() => _solution = solution);
+    } on Object catch (error, stack) {
+      if (error is! AppFailure) logError('Loading an AI solution failed', error, stack);
+      messenger.showSnackBar(SnackBar(content: Text(l10n.solutionFailed)));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final status = ref.watch(aiStatusProvider).value;
+    if (status == null || !status.enabled) return const SizedBox.shrink();
+    final solution = _solution;
+    if (solution == null) {
+      if (status.needsPlus) return PlusPrompt(message: l10n.plusPromptSolution);
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: TextButton.icon(
+          icon: _loading
+              ? const SizedBox.square(
+                  dimension: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.auto_awesome_outlined),
+          label: Text(l10n.solutionButton),
+          onPressed: _loading ? null : () => _load(simple: false),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SizedBox(height: AppSpacing.sm),
+        AiLabel(l10n.solutionAiLabel),
+        const SizedBox(height: AppSpacing.xs),
+        SelectableText(solution.solution),
+        if (!solution.confident)
+          Text(
+            l10n.solutionNotConfident,
+            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
+          ),
+        if (!solution.simple && !_loading)
+          TextButton.icon(
+            icon: const Icon(Icons.auto_awesome_outlined),
+            label: Text(l10n.solutionSimple),
+            onPressed: () => _load(simple: true),
+          )
+        else if (_loading)
+          const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+      ],
     );
   }
 }

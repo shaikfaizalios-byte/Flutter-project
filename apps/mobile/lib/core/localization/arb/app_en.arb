@@ -1650,6 +1650,25 @@
       }
     }
   },
+  "patternsAiSuggest": "Suggest types with AI ({count} questions)",
+  "@patternsAiSuggest": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "patternsAiDone": "AI suggested {suggested} types. {noMatch} questions had no match.",
+  "@patternsAiDone": {
+    "placeholders": {
+      "suggested": {
+        "type": "int"
+      },
+      "noMatch": {
+        "type": "int"
+      }
+    }
+  },
   "topicsRulesNote": "Suggestions come from keyword rules (and the AI if you ask). Each one shows why it was made.",
   "topicSuggestionReason": "Why: {reason}",
   "@topicSuggestionReason": {
@@ -1739,6 +1758,22 @@
     "placeholders": {
       "years": {
         "type": "String"
+      }
+    }
+  },
+  "repeatsLastSeen": "Last seen: {year}",
+  "@repeatsLastSeen": {
+    "placeholders": {
+      "year": {
+        "type": "int"
+      }
+    }
+  },
+  "repeatsInRecent": "In {count} of the last 3 papers",
+  "@repeatsInRecent": {
+    "placeholders": {
+      "count": {
+        "type": "int"
       }
     }
   },
@@ -2223,6 +2258,13 @@
   "aiReadDoneLabel": "{count} questions read by AI",
   "@aiReadDoneLabel": {"placeholders": {"count": {"type": "int"}}},
   "aiReadDoneMessage": "AI can misread. Questions whose wording isn't on the page, and questions from scanned pages, are flagged: compare them with the source page before verifying.",
+  "aiReadSuggestedHint": "PrepLoop couldn't read this paper's layout reliably. Let AI read the pages so you can check the questions.",
+  "solutionButton": "Solution",
+  "solutionStandard": "Step by step",
+  "solutionSimple": "In simple words",
+  "solutionAiLabel": "AI-generated solution · not checked",
+  "solutionNotConfident": "The AI is not confident this solution is correct.",
+  "solutionFailed": "Couldn't get a solution. Please try again.",
   "questionReadByAi": "Read by AI",
   "issueAiTextMismatch": "Wording differs from the page",
   "issueAiReadUnchecked": "Read by AI from a scan",
@@ -2377,6 +2419,7 @@
   "plusSee": "See Plus",
   "plusPromptSearch": "AI answers from your papers, explained simply, are part of PrepLoop Plus.",
   "plusPromptRead": "Reading papers with AI is part of PrepLoop Plus.",
+  "plusPromptSolution": "Step-by-step AI solutions are part of PrepLoop Plus.",
   "todayTitle": "Today",
   "todayTasks": "{count, plural, =1{1 thing to do} other{{count} things to do}}",
   "@todayTasks": {"placeholders": {"count": {"type": "int"}}},

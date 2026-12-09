@@ -73,6 +73,61 @@ class PaperTopicsResult {
   final int remaining;
 }
 
+/// One step of AI pattern (question type) suggestion for a paper; same shape as topics.
+@immutable
+class PaperPatternsResult {
+  const PaperPatternsResult({
+    required this.considered,
+    required this.suggested,
+    required this.noMatch,
+    required this.remaining,
+  });
+
+  factory PaperPatternsResult.fromJson(Map<String, dynamic> json) => PaperPatternsResult(
+    considered: json['considered'] as int,
+    suggested: json['suggested'] as int,
+    noMatch: json['no_match'] as int,
+    remaining: json['remaining'] as int,
+  );
+
+  final int considered;
+
+  /// Suggested patterns; still need a reviewer's confirmation.
+  final int suggested;
+  final int noMatch;
+
+  /// Questions not sent yet; call again while this is above zero.
+  final int remaining;
+}
+
+/// An on-demand step-by-step solution. Not stored and not checked by anyone: always shown
+/// labelled as AI-generated.
+@immutable
+class Solution {
+  const Solution({
+    required this.solution,
+    required this.confident,
+    required this.model,
+    required this.simple,
+  });
+
+  factory Solution.fromJson(Map<String, dynamic> json) => Solution(
+    solution: json['solution'] as String,
+    confident: json['confident'] as bool,
+    model: json['model'] as String,
+    simple: json['style'] == 'simple',
+  );
+
+  final String solution;
+
+  /// False when the AI said it isn't sure.
+  final bool confident;
+  final String model;
+
+  /// The "simple" style (plain words for a beginner).
+  final bool simple;
+}
+
 /// A short AI answer to a search that matched no imported question. Not stored and not
 /// checked by anyone: always shown labelled as AI-generated.
 @immutable
@@ -462,6 +517,14 @@ abstract interface class AiRepository {
   /// Asks the AI for topics of the paper's questions that have none (one step).
   Future<PaperTopicsResult> suggestPaperTopics(String documentId);
 
+  /// Asks the AI for question types (patterns) of the paper's questions that have a topic
+  /// but none (one step).
+  Future<PaperPatternsResult> suggestPaperPatterns(String documentId);
+
+  /// An on-demand step-by-step solution for a verified question (nothing is stored; the
+  /// question text goes to the AI provider).
+  Future<Solution> solveQuestion(String questionId, {required bool simple});
+
   Future<BankQuestion> report(String questionId, ReportReason reason, {String note = ''});
 
   /// Sends the search text to the AI provider (only after the learner switched this on).
@@ -605,6 +668,24 @@ class RemoteAiRepository implements AiRepository {
     );
     return PaperTopicsResult.fromJson(response.data!);
   });
+
+  @override
+  Future<PaperPatternsResult> suggestPaperPatterns(String documentId) => _guard(() async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '$_base/ai/documents/$documentId/pattern-suggestions',
+    );
+    return PaperPatternsResult.fromJson(response.data!);
+  });
+
+  @override
+  Future<Solution> solveQuestion(String questionId, {required bool simple}) => _guard(
+    () async => Solution.fromJson(
+      (await _dio.post<Map<String, dynamic>>(
+        '$_base/ai/questions/$questionId/solution',
+        data: {'style': simple ? 'simple' : 'standard'},
+      )).data!,
+    ),
+  );
 
   @override
   Future<BankQuestion> report(String questionId, ReportReason reason, {String note = ''}) => _guard(

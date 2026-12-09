@@ -110,7 +110,11 @@ class _AiReadCardState extends ConsumerState<AiReadCard> {
     final theme = Theme.of(context);
     final enabled = ref.watch(aiStatusProvider).value?.enabled ?? false;
     final s = widget.summary;
-    if (!enabled && s.readByAi == 0 && !s.aiReadStatus.inProgress) return const SizedBox.shrink();
+    // Offered proactively when the rules' result was unreadable (server hint).
+    final suggested = s.aiReadSuggested && s.aiReadStatus == AiReadStatus.none && s.readByAi == 0;
+    if (!enabled && !s.aiReadStatus.inProgress && s.readByAi == 0 && !suggested) {
+      return const SizedBox.shrink();
+    }
     final nothingFound = s.questionsFound == 0;
 
     final Widget readButton = ref.watch(aiStatusProvider).value?.needsPlus ?? false
@@ -146,6 +150,10 @@ class _AiReadCardState extends ConsumerState<AiReadCard> {
         readButton,
       ],
       _ => [
+        if (suggested) ...[
+          Text(l10n.aiReadSuggestedHint, style: theme.textTheme.bodySmall),
+          const SizedBox(height: AppSpacing.xs),
+        ],
         Text(nothingFound ? l10n.aiReadNothingFound : l10n.aiReadOffer),
         const SizedBox(height: AppSpacing.xs),
         readButton,

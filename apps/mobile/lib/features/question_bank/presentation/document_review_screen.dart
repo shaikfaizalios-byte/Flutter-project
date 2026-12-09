@@ -291,6 +291,7 @@ class _TopicsCard extends ConsumerStatefulWidget {
 class _TopicsCardState extends ConsumerState<_TopicsCard> {
   bool _busy = false;
   int? _aiRemaining;
+  int? _patternAiRemaining;
 
   void _refresh() => ref
     ..invalidate(parseSummaryProvider(widget.documentId))
@@ -381,6 +382,32 @@ class _TopicsCardState extends ConsumerState<_TopicsCard> {
     });
   }
 
+  Future<void> _suggestPatternsWithAi() async {
+    final l10n = AppLocalizations.of(context);
+    if (!await _confirm(
+      l10n.patternsAiSuggest(widget.summary.patternsAiPending),
+      l10n.topicsAiNotice,
+      l10n.topicsAiConfirm,
+    )) {
+      return;
+    }
+    await _run((messenger) async {
+      final ai = ref.read(aiRepositoryProvider);
+      var suggested = 0;
+      var noMatch = 0;
+      setState(() => _patternAiRemaining = widget.summary.patternsAiPending);
+      // The server handles a few batches per call; keep going until none are left.
+      while (mounted) {
+        final step = await ai.suggestPaperPatterns(widget.documentId);
+        suggested += step.suggested;
+        noMatch += step.noMatch;
+        if (mounted) setState(() => _patternAiRemaining = step.remaining);
+        if (step.remaining == 0 || step.considered == 0) break;
+      }
+      messenger.showSnackBar(SnackBar(content: Text(l10n.patternsAiDone(suggested, noMatch))));
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -416,6 +443,12 @@ class _TopicsCardState extends ConsumerState<_TopicsCard> {
                 label: Text(l10n.topicsAiSuggest(summary.topicsAiPending)),
                 onPressed: _busy ? null : _suggestWithAi,
               ),
+            if (aiEnabled && summary.patternsAiPending > 0)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.auto_awesome_outlined),
+                label: Text(l10n.patternsAiSuggest(summary.patternsAiPending)),
+                onPressed: _busy ? null : _suggestPatternsWithAi,
+              ),
             if (remaining != null)
               Row(
                 spacing: AppSpacing.sm,
@@ -425,6 +458,17 @@ class _TopicsCardState extends ConsumerState<_TopicsCard> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   ),
                   Expanded(child: Text(l10n.topicsAiRunning(remaining))),
+                ],
+              ),
+            if (_patternAiRemaining != null)
+              Row(
+                spacing: AppSpacing.sm,
+                children: [
+                  const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  Expanded(child: Text(l10n.topicsAiRunning(_patternAiRemaining!))),
                 ],
               ),
           ],

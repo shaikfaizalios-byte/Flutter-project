@@ -656,6 +656,7 @@ class ParseSummary {
     this.topicsUnassigned = 0,
     this.topicsAiPending = 0,
     this.patternsSuggested = 0,
+    this.patternsAiPending = 0,
     this.paperDate = const PaperDate(),
     required this.documentIssues,
     this.formatName,
@@ -664,6 +665,7 @@ class ParseSummary {
     this.aiReadPagesDone = 0,
     this.aiReadError,
     this.readByAi = 0,
+    this.aiReadSuggested = false,
   });
 
   factory ParseSummary.fromJson(Map<String, dynamic> json) => ParseSummary(
@@ -680,6 +682,7 @@ class ParseSummary {
     topicsUnassigned: json['topics_unassigned'] as int? ?? 0,
     topicsAiPending: json['topics_ai_pending'] as int? ?? 0,
     patternsSuggested: json['patterns_suggested'] as int? ?? 0,
+    patternsAiPending: json['patterns_ai_pending'] as int? ?? 0,
     paperDate: json['paper_date'] == null
         ? const PaperDate()
         : PaperDate.fromJson(json['paper_date'] as Map<String, dynamic>),
@@ -715,6 +718,9 @@ class ParseSummary {
 
   /// Questions with a suggested (not yet accepted) pattern.
   final int patternsSuggested;
+
+  /// Questions with a topic but no pattern, not yet sent to the AI for one.
+  final int patternsAiPending;
   final PaperDate paperDate;
   final List<String> sections;
   final String? formatName;
@@ -729,6 +735,9 @@ class ParseSummary {
 
   /// Questions read out of the paper by AI.
   final int readByAi;
+
+  /// The rules' result suggests the layout could not be read reliably: offer "Read with AI".
+  final bool aiReadSuggested;
 }
 
 enum AiReadStatus {

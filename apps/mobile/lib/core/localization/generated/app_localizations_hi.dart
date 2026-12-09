@@ -2406,6 +2406,16 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
+  String patternsAiSuggest(int count) {
+    return 'AI से प्रश्न-प्रकार सुझाएँ ($count प्रश्न)';
+  }
+
+  @override
+  String patternsAiDone(int suggested, int noMatch) {
+    return 'AI ने $suggested प्रकार सुझाए। $noMatch प्रश्नों का कोई मेल नहीं मिला।';
+  }
+
+  @override
   String get topicsRulesNote =>
       'सुझाव कीवर्ड नियमों से आते हैं (और आपके कहने पर AI से)। हर सुझाव के साथ उसका कारण दिखता है।';
 
@@ -2488,6 +2498,16 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String repeatsByYear(String years) {
     return 'साल-वार: $years';
+  }
+
+  @override
+  String repeatsLastSeen(int year) {
+    return 'आखिरी बार: $year';
+  }
+
+  @override
+  String repeatsInRecent(int count) {
+    return 'पिछले 3 पेपरों में से $count में आया';
   }
 
   @override
@@ -3407,6 +3427,28 @@ class AppLocalizationsHi extends AppLocalizations {
       'AI गलत पढ़ सकता है। जिन प्रश्नों के शब्द पन्ने पर नहीं हैं, और स्कैन किए पन्नों के प्रश्न, चिह्नित हैं: सत्यापित करने से पहले उन्हें स्रोत पन्ने से मिलाएँ।';
 
   @override
+  String get aiReadSuggestedHint =>
+      'PrepLoop इस पेपर का लेआउट ठीक से नहीं पढ़ पाया। AI से पन्ने पढ़वाएँ ताकि आप प्रश्न जाँच सकें।';
+
+  @override
+  String get solutionButton => 'हल';
+
+  @override
+  String get solutionStandard => 'चरण दर चरण';
+
+  @override
+  String get solutionSimple => 'सरल शब्दों में';
+
+  @override
+  String get solutionAiLabel => 'AI से बना हल · जाँचा नहीं गया';
+
+  @override
+  String get solutionNotConfident => 'AI को पूरा भरोसा नहीं है कि यह हल सही है।';
+
+  @override
+  String get solutionFailed => 'हल नहीं मिल सका। फिर कोशिश करें।';
+
+  @override
   String get questionReadByAi => 'AI द्वारा पढ़ा गया';
 
   @override
@@ -3877,6 +3919,9 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get plusPromptRead => 'AI से पेपर पढ़वाना PrepLoop Plus का हिस्सा है।';
+
+  @override
+  String get plusPromptSolution => 'AI से चरण-दर-चरण हल PrepLoop Plus का हिस्सा है।';
 
   @override
   String get todayTitle => 'आज';
