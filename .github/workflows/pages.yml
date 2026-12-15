@@ -57,13 +57,15 @@ jobs:
           case "$API_BASE_URL" in https://*) ;; *) echo "::error::API_BASE_URL must be https"; exit 1;; esac
           flutter pub get
           # --no-web-resources-cdn: serve CanvasKit from this site, not www.gstatic.com (privacy).
-          # Relative base-href: the same bundle then works at the github.io repo path AND at a
+          # Relative base href: the same bundle then works at the github.io repo path AND at a
           # custom domain's root path (/app/), where the repo-name prefix does not exist.
+          # (The tool rejects --base-href "./", so build with "/" and patch the HTML after.)
           flutter build web --release --no-web-resources-cdn \
-            --base-href "./" \
+            --base-href "/" \
             --dart-define=FLAVOR=production \
             --dart-define=API_BASE_URL="$API_BASE_URL" \
             --dart-define=APP_NAME=PrepLoop
+          sed -i 's#<base href="/">#<base href="./">#' build/web/index.html
       - name: Build the website
         run: |
           if [ -n "$API_BASE_URL" ]; then
