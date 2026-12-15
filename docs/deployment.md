@@ -88,6 +88,9 @@ PostgreSQL and the shared PDF volume. Only ports 22, 80 and 443 are open.
    API's `PREPLOOP_CORS_ORIGINS` must contain `https://shaikfaizalios-byte.github.io`. The same
    variable is what the Release workflow builds the Android app against; the development tunnel
    (deploy/public-api-url) is only used when the variable is unset.
+   The build uses a relative base href, so the same bundle also works on a custom domain — the app
+   is then at `https://<domain>/app/` (GitHub Pages custom domains have no repo-name prefix), and
+   that origin must be added to `PREPLOOP_CORS_ORIGINS` too.
 6. **First account**: register your own account first. The first account claims any data without an owner.
 7. **Backups**: `setup-server.sh` installs a nightly job (`/usr/local/bin/preploop-backup`, 14 days, in
    `/var/backups/preploop`). Copy that folder off the server as well (provider snapshots or object storage);
