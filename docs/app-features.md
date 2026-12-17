@@ -1,8 +1,9 @@
 # PrepLoop — Features and Responsibilities
 
 A plain-language reference for the operator, testers and reviewers. Everything listed here is
-implemented in the app; where a feature is labelled or gated, the label/gate is stated. Last
-updated 2026-12 (migrations 0001–0071).
+implemented in the app; where a feature is labelled or gated, the label/gate is stated. The
+"under the hood" section below describes the algorithms (PDF scanning, repeat detection, scoring,
+scheduling). Last updated 2026-12 (migrations 0001–0071).
 
 ---
 
@@ -149,6 +150,108 @@ AI is **off unless the operator configures a key**, and every AI output is label
   progress and paper import all work **without** Plus.
 - Billing: Google Play (Android), Paytm/Razorpay (web). Apple payments and web auto-renewal are
   **not built yet**.
+
+---
+
+## How it works — the algorithms (under the hood)
+
+The pipeline is **deterministic rules first, AI only when asked**. Pure functions in
+`services/api/app/domain/` implement every rule and are unit-tested; nothing is silently guessed.
+
+### A. How an uploaded PDF is scanned
+
+1. **Upload guards** — rate limit per client, declared size, streamed to a temp file with a size
+   cap and SHA-256, content checked for the magic bytes `%PDF-` (never the filename/MIME), then
+   opened with PDFium (pypdfium2, Apache/BSD-licensed): encrypted, damaged or empty PDFs are
+   rejected.
+2. **Page-by-page text extraction** — the PDF's text layer is used when trustworthy; otherwise the
+   page is rendered at **300 DPI** and read by **Tesseract OCR** (English, or Hindi+English for
+   Hindi papers).
+   The text layer is rejected when: < 25 meaningful characters, > 1 % U+FFFD replacement
+   characters, or a Hindi document with < 5 % Devanagari (legacy fonts like Kruti Dev extract as
+   Latin gibberish).
+3. **Quality flags, never fixes** — OCR mean word confidence < 70 %, "OCR found no text", OCR
+   unavailable/failed, page script (Devanagari/Latin/mixed), a Devanagari page in an English
+   paper, and **two-column layouts** all become review flags. Two columns are detected from
+   character positions (lines split at gaps > 4 % of the page width; both halves need ≥ 5 lines,
+   ≥ 60 % of lines inside the halves, ≤ 25 % running across the middle) and, for scanned pages,
+   from Tesseract's per-word boxes.
+4. **Segmentation (a deterministic state machine, `app/domain/segmentation.py`)** turns page text
+   into questions:
+   - question starts: strong markers `Q.12` / `Question 12` / `प्रश्न 12`, or plain `12.` only when
+     the paper uses no strong markers **and** the number is the next expected one;
+   - options: inline `(1)…(4)`, `(a)…(d)`, line-start `a.` / `A)` / `1.`, several per line,
+     decimal numbers excluded;
+   - passages: `Directions/Read/निर्देश` lines with a stated range link to those questions; an
+     opener without a range links the next question (or the next N when the passage says how many)
+     and flags `passage_range_unclear`;
+   - answer keys: joined **by question number, never by position** — pair patterns
+     (`1-(3)`, `1. b`, `Q1 (c)`, `21. Ans. (3)`, `21. उत्तर (3)`), table rows of numbers followed
+     by rows of answers, letters mapped to option positions; a mismatch is reported, never shifted
+     onto the wrong question;
+   - explanations joined by number; sections from known subject headings; "Correct Answer:
+     Option 2" inline styles; mostly option-less papers are read as written Q&A notes instead.
+5. **Figures** — PDFium page layouts (text lines, image objects, vector paths) are analysed
+   geometrically: decorations repeated across pages are ignored, touching objects above a minimum
+   size form one figure, labels inside a figure are kept out of the question text, and each figure
+   is assigned to its stem or option and rendered at 2× (144 DPI) as PNG. Questions whose maths or
+   diagrams cannot be read are flagged and shown as printed.
+6. **Every uncertainty becomes an issue** (missing answer, incomplete options, ambiguous boundary,
+   repeated option labels, …); approving a question is refused while issues are open. When the
+   rules can't read a paper at all, the app offers **"Read with AI"** (vision model reads the
+   rendered pages; each question is compared to its page text and mismatches are flagged).
+
+### B. How repeated questions are found and marked
+
+1. **Topic suggestion** — keyword scoring (`app/domain/topics.py`): each matching keyword scores
+   its word count, **three times as much in the question's first sentence** (where SSC questions
+   state the task); the paper's section heading limits the subject; ties or no match → no
+   suggestion. The reason ("Matched 'venn diagram'") is stored and shown.
+2. **Pattern (question type) suggestion** — the same keyword scoring, **only within the question's
+   topic**, with tolerance for PDF hyphenation ("letter -cluster"). An optional AI step picks only
+   from the topic's own list; anything off-list is ignored.
+3. **Confirmed vs suggested** — counts use **confirmed** classifications only (approved by the
+   reviewer / accept-all); suggestions are shown separately as "+n not yet reviewed".
+4. **Counting by paper and year** — distinct papers via the exam's `counting_unit` (a paper, or
+   one sitting: confirmed date + shift + session count once); year breakdowns use **confirmed
+   paper dates only**; undated papers are counted overall and listed as undated.
+5. **Worded-alike groups** (`app/domain/similarity.py`) — stems are normalised (Unicode NFKC,
+   casefolded, punctuation dropped, **numbers masked**), then compared as cosine similarity of
+   word unigrams + bigrams. A pair links when **any** of these holds:
+   - word cosine ≥ **0.8** (the same question with new numbers);
+   - the same measure with **capitalised words (English names/places) masked** ≥ 0.8 (same model,
+     new names; Hindi names have no case and are not masked);
+   - **character 4-gram** cosine over the masked tokens ≥ **0.9** (OCR misspellings, words run
+     together).
+   Pairs in different papers are joined into groups with **union-find**; groups are shown as
+   wording hints, never counted as reviewed facts, and never change a question.
+6. **Repeat Radar** — opt-in pooling across learners: a shift = exam + confirmed date + shift;
+   each account contributes once per shift; a shift publishes only with **≥ 2 accounts**, and a
+   count only when **≥ 2 accounts report the same number** (partial reviews withhold rather than
+   guess). Nothing identifiable leaves the account.
+7. **Recency fields** — `last_seen_year` = the most recent confirmed year; `in_recent_papers` =
+   how many of the **3 most recent dated papers** it appeared in. Facts about the past, never
+   predictions.
+
+### C. Other notable algorithms
+
+| Area | Algorithm |
+|---|---|
+| Practice scoring | Server-side Decimal scoring with per-item snapshots; answers carry `client_seq` (highest wins), submission is idempotent. Mocks mark by section, then negative fraction, then per-question negative marks — all from the verified format. |
+| Mock timer | Server `deadline_at`; expiry auto-submits lazily — the clock cannot be cheated. |
+| Typed answers | Numeric answers compared by value (tolerance where the format says so). |
+| Revision | Stored Day 1/4/7 ladder; each review adapts Good/Easy/Hard/Forgot. (FSRS is evaluated offline as an operator check; the ladder remains the scheduler.) |
+| Honest percentile | A fixed weekly paper uses `weekly_seed(format, ISO week)` so everyone gets the same questions; results compare only on identical papers (`fixed_key` fingerprint), only opted-in learners' first attempts, published only above a minimum account count. |
+| Weak topics | Named, visible rules: accuracy thresholds, repeated mistakes (wrong in 2+ sessions), slow (≥ 1.5× the learner's own pace over 10+ timed answers), stale (21+ days). |
+| Speed targets | Seconds-per-question from the verified format in effect; "right but slow" when > 1.5× target. |
+| Search / RAG | PostgreSQL full-text (`to_tsvector('simple')`, `ts_rank_cd`, OR-prefix `tsquery`) over the learner's own pages/questions/concepts, scoped to their account **before** ranking; the answer may cite only sources it was sent (unknown `[S#]` markers reject the answer). |
+| AI output checks | JSON-schema structured output, then our own validators; generated questions must not copy the source (≥ 95 % difference with numbers kept) or repeat the session (≥ 80 %); ladder steps are independently re-solved (up to 2 regenerations) before they show. |
+| Accounts | Argon2id password hashing; 15-minute HS256 access tokens; rotating refresh tokens stored hashed with family reuse detection. |
+| Sync | Per-entity schemas, `sync_seq` cursor, last-writer-wins with tombstones; stale edits become conflict notes; per-account advisory lock. |
+| Prompt safety | All learner text goes into `<material>` blocks with neutralised tags; every system prompt says it is data, never instructions; prompt version `p13`. |
+
+Sources: `docs/document-ingestion.md`, `docs/question-bank.md`, `docs/insights.md`, `docs/ai.md`,
+`docs/practice.md`, `docs/accounts-sync.md` and the `app/domain/` modules.
 
 ---
 
