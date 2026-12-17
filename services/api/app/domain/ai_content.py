@@ -5,6 +5,7 @@ Generated content is validated before storage; anything invalid is rejected and 
 never "repaired" silently.
 """
 
+import re
 import unicodedata
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -456,8 +457,7 @@ def paper_patterns_prompt(
     blocks = []
     for question in items:
         patterns = (
-            "\n".join(f"- {p}" for p in question.patterns)
-            or "(this topic has no named types yet)"
+            "\n".join(f"- {p}" for p in question.patterns) or "(this topic has no named types yet)"
         )
         blocks.append(
             f"[{question.number}] Topic: {question.topic}\n"
@@ -538,6 +538,12 @@ def quick_answer_prompt(*, query: str, exam_name: str | None) -> str:
         f"words, in {LANGUAGE_NAMES[query_language(query)]}. If the search is a question, "
         "give the answer first and then the key reason in a sentence or two. If it is a "
         "topic, explain the core idea and one thing that is commonly asked about it. "
+        "Before responding, independently check each calculation and ensure every step "
+        "supports the final answer. In word problems, track the quantity actually sold "
+        "and the price charged. For sequences check the rule against every term. "
+        "For coding questions, apply the proposed rule to each supplied example before "
+        "using it on the new word. Confirm the chosen option matches the calculated answer. "
+        "Give only the final checked reasoning, without tentative or contradictory steps. "
         "Set confident to false if you are not sure the answer is correct or the search "
         "is unclear."
     )
@@ -549,6 +555,12 @@ def validate_quick_answer(data: dict[str, Any]) -> tuple[str | None, bool]:
     confident = data.get("confident") is True
     if not isinstance(text, str) or not (0 < len(text.strip()) <= MAX_QUICK_ANSWER):
         return None, confident
+    if re.search(
+        r"\b(?:wait[,.:]|let me (?:recheck|recalculate|check)|on second thought|correction:)",
+        text,
+        re.IGNORECASE,
+    ):
+        confident = False
     return unicodedata.normalize("NFC", text.strip()), confident
 
 

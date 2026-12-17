@@ -111,9 +111,7 @@ def test_paper_patterns_keep_only_names_from_each_questions_own_list() -> None:
         ]
     }
     lists = {1: ["Mixture problem"], 2: ["Missing-number series"], 3: ["Anything"], 4: ["Anything"]}
-    assert ai_content.pick_paper_patterns(data, [1, 2, 3, 4], lists) == {
-        2: "Missing-number series"
-    }
+    assert ai_content.pick_paper_patterns(data, [1, 2, 3, 4], lists) == {2: "Missing-number series"}
     assert ai_content.pick_paper_patterns({"answers": "x"}, [1], lists) == {}
 
 
@@ -140,7 +138,10 @@ def test_explanation_validation() -> None:
 
 def test_explanation_prompt_asks_for_the_structured_walkthrough() -> None:
     prompt = ai_content.explanation_prompt(
-        stem="What is 20% of 150?", options=["20", "30", "40", "50"], correct=2, subject="Maths",
+        stem="What is 20% of 150?",
+        options=["20", "30", "40", "50"],
+        correct=2,
+        subject="Maths",
         language="hi",
     )
     assert "The correct answer is option (2)." in prompt
@@ -153,14 +154,22 @@ def test_explanation_prompt_asks_for_the_structured_walkthrough() -> None:
 def test_solution_prompt_has_a_standard_and_a_simple_style() -> None:
     options = ["10", "20", "30", "40"]
     standard = ai_content.solution_prompt(
-        stem="What is 25% of 80?", options=options, correct=2, subject=None, language="en",
+        stem="What is 25% of 80?",
+        options=options,
+        correct=2,
+        subject=None,
+        language="en",
         style="standard",
     )
     assert "The correct answer is option (2)." in standard
     assert "step-by-step working" in standard
     assert "English" in standard
     simple = ai_content.solution_prompt(
-        stem="What is 25% of 80?", options=options, correct=2, subject=None, language="en",
+        stem="What is 25% of 80?",
+        options=options,
+        correct=2,
+        subject=None,
+        language="en",
         style="simple",
     )
     assert "plainest words" in simple
@@ -399,3 +408,14 @@ def test_answer_check_prompt_marks_the_paper_answer_as_possibly_wrong() -> None:
     )
     assert "prints no answer" in none and "Hindi" in none
     assert "Passage:\n<material>\nAbout economics\n</material>" in none
+
+
+def test_quick_answer_self_correction_is_not_marked_confident() -> None:
+    from app.domain.ai_content import validate_quick_answer
+
+    text = "Option C. Wait, let me recalculate. The correct answer is option D."
+    assert validate_quick_answer({"answer": text, "confident": True}) == (text, False)
+    assert validate_quick_answer({"answer": "The result is four.", "confident": True}) == (
+        "The result is four.",
+        True,
+    )

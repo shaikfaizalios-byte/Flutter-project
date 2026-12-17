@@ -77,11 +77,49 @@ def test_gemini_maps_http_failures(
         raise urllib.error.HTTPError(request.full_url, code, "failure", {}, None)
 
     monkeypatch.setattr("urllib.request.urlopen", fail)
+    monkeypatch.setattr("app.integrations.ai.time.sleep", lambda _: None)
     with pytest.raises(AIProviderError) as caught:
         GeminiProvider("secret", "gemini-4-hydrogen", 7).complete_json(
             system="s", prompt="p", schema={}, max_tokens=10
         )
     assert (caught.value.reason, caught.value.retryable) == (reason, retryable)
+
+
+def test_gemini_retries_transient_errors_before_success(monkeypatch: Any) -> None:
+    calls = []
+    delays = []
+
+    def send(request: Any, *, timeout: float) -> io.BytesIO:
+        calls.append(timeout)
+        if len(calls) < 3:
+            raise urllib.error.HTTPError(request.full_url, 503, "unavailable", {}, None)
+        return io.BytesIO(
+            b'{"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"{}"}]}}]}'
+        )
+
+    monkeypatch.setattr("urllib.request.urlopen", send)
+    monkeypatch.setattr("app.integrations.ai.time.sleep", delays.append)
+    result = GeminiProvider("secret", "gemini-4-hydrogen", 7).complete_json(
+        system="s", prompt="p", schema={}, max_tokens=10
+    )
+    assert result.data == {}
+    assert len(calls) == 3
+    assert delays == [0.5, 1.0]
+
+
+def test_gemini_does_not_retry_authentication_failure(monkeypatch: Any) -> None:
+    calls = []
+
+    def fail(request: Any, *, timeout: float) -> None:
+        calls.append(timeout)
+        raise urllib.error.HTTPError(request.full_url, 401, "unauthorized", {}, None)
+
+    monkeypatch.setattr("urllib.request.urlopen", fail)
+    with pytest.raises(AIProviderError):
+        GeminiProvider("secret", "gemini-4-hydrogen", 7).complete_json(
+            system="s", prompt="p", schema={}, max_tokens=10
+        )
+    assert len(calls) == 1
 
 
 @pytest.mark.parametrize(
