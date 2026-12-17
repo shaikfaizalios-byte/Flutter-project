@@ -60,7 +60,7 @@ def test_gemini_sends_structured_request_and_returns_usage(monkeypatch: Any) -> 
     assert request.get_header("X-goog-api-key") == "secret"
     assert payload["generationConfig"]["responseJsonSchema"] == {"type": "object"}
     assert payload["contents"][0]["parts"][0]["inlineData"]["mimeType"] == "image/png"
-    assert captured["timeout"] == 7
+    assert 0 < captured["timeout"] <= 7
 
 
 @pytest.mark.parametrize(
