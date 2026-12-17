@@ -6,7 +6,20 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from reportlab.lib import pdfencrypt
 from reportlab.lib.utils import ImageReader
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
+
+ROOT = Path(__file__).resolve().parents[3]
+HINDI_FONT = ROOT / "apps/mobile/assets/fonts/noto_sans_devanagari/NotoSansDevanagari-Regular.ttf"
+_HINDI_FONT_NAME = "NotoDevaBench"
+
+
+def _hindi() -> str:
+    """Register the bundled Noto Sans Devanagari once and return its reportlab font name."""
+    if _HINDI_FONT_NAME not in pdfmetrics.getRegisteredFontNames():
+        pdfmetrics.registerFont(TTFont(_HINDI_FONT_NAME, str(HINDI_FONT)))
+    return _HINDI_FONT_NAME
 
 SAMPLE_QUESTION = [
     "Q.1 What is 20% of 150?",
@@ -238,6 +251,164 @@ def official_paper_pdf(note: str = "") -> bytes:
     pdf.drawImage(picture("Question 6"), 60, 700, 240, 30)
     pdf.drawString(40, 680, "Possible Answers :")
     pdf.drawString(40, 660, "1")
+    pdf.showPage()
+    pdf.save()
+    return buffer.getvalue()
+
+
+# --- Benchmark fixtures (Phase 12: any exam, any PDF) ------------------------------------------
+# Each fixture is synthetic and self-contained so the benchmark runs identically in CI.
+
+
+def clean_digital_paper_pdf() -> bytes:
+    """A clean born-digital MCQ paper: a section heading, five questions with inline options and
+    an answer key on one line. The benchmark's "clean" reference case."""
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer)
+    y = 760
+    pdf.drawString(72, y, "General Intelligence")
+    y -= 26
+    for n in range(1, 6):
+        pdf.drawString(72, y, f"Q.{n} Question number {n}?")
+        pdf.drawString(72, y - 18, "(1) one   (2) two   (3) three   (4) four")
+        y -= 44
+    pdf.drawString(72, y, "Answer Key")
+    pdf.drawString(72, y - 18, "1-(2) 2-(1) 3-(4) 4-(3) 5-(2)")
+    pdf.showPage()
+    pdf.save()
+    return buffer.getvalue()
+
+
+def columns_image(left: list[str], right: list[str], *, size: int = 34) -> Image.Image:
+    """Two text columns in one image (a scanned two-column page has no text layer)."""
+    font = ImageFont.load_default(size)
+    image = Image.new("RGB", (1700, 200 + 84 * max(len(left), len(right))), "white")
+    draw = ImageDraw.Draw(image)
+    for i, line in enumerate(left):
+        draw.text((70, 80 + 84 * i), line, fill="black", font=font)
+    for i, line in enumerate(right):
+        draw.text((880, 80 + 84 * i), line, fill="black", font=font)
+    return image
+
+
+def two_column_scan_pdf() -> bytes:
+    """A scanned page with questions in two columns (image only, no text layer)."""
+    left = [f"Q.{i + 1} Left scan question {i + 1}?" for i in range(6)]
+    right = [f"Q.{i + 7} Right scan question {i + 1}?" for i in range(6)]
+    return image_pdf([columns_image(left, right)])
+
+
+def bilingual_paper_pdf() -> bytes:
+    """A born-digital paper with an English question, a Hindi question and one Hindi answer-key
+    heading (the bundled Noto Sans Devanagari font keeps the text layer real Unicode)."""
+    deva = _hindi()
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer)
+    y = 760
+    pdf.drawString(72, y, "Q.1 What is 20% of 150?")
+    pdf.drawString(72, y - 18, "(1) 20   (2) 30   (3) 40   (4) 50")
+    y -= 48
+    pdf.setFont(deva, 12)
+    pdf.drawString(72, y, "प्रश्न 2. भारत की राजधानी क्या है?")
+    pdf.drawString(72, y - 18, "(1) दिल्ली   (2) मुंबई   (3) चेन्नई   (4) कोलकाता")
+    y -= 48
+    pdf.drawString(72, y, "उत्तर कुंजी")
+    y -= 22
+    pdf.setFont("Helvetica", 12)
+    pdf.drawString(72, y, "1-(2) 2-(1)")
+    pdf.showPage()
+    pdf.save()
+    return buffer.getvalue()
+
+
+def section_restart_numbering_pdf() -> bytes:
+    """Two sections that each start numbering at Q.1, plus an answer key that only names numbers
+    (ambiguous across sections). The key must stay unresolved and out of scoring."""
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer)
+    y = 760
+    pdf.drawString(72, y, "Section A")
+    y -= 26
+    for n in range(1, 3):
+        pdf.drawString(72, y, f"Q.{n} Section A question {n}?")
+        pdf.drawString(72, y - 18, "(1) a   (2) b   (3) c   (4) d")
+        y -= 44
+    pdf.drawString(72, y, "Section B")
+    y -= 26
+    for n in range(1, 3):
+        pdf.drawString(72, y, f"Q.{n} Section B question {n}?")
+        pdf.drawString(72, y - 18, "(1) a   (2) b   (3) c   (4) d")
+        y -= 44
+    pdf.drawString(72, y, "Answer Key")
+    pdf.drawString(72, y - 18, "1-(2) 2-(1)")
+    pdf.showPage()
+    pdf.save()
+    return buffer.getvalue()
+
+
+def math_heavy_scan_pdf() -> bytes:
+    """A scanned page whose stem names a value that is a drawn formula (no readable text for it).
+    The benchmark's fake OCR returns the text, including Mathematical Alphanumeric symbols."""
+    return image_pdf([text_image(["Q.1 Find the value of the expression below.",
+                                 "(1) 4 (2) 6 (3) 8 (4) 10"])])
+
+
+def descriptive_paper_pdf() -> bytes:
+    """A paper of written questions with model answers (Q&A-notes layout, no options)."""
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer)
+    y = 760
+    for n in range(1, 4):
+        pdf.drawString(72, y, f"Q.{n} Explain in your own words point number {n}.")
+        pdf.drawString(72, y - 18, "Answer:")
+        pdf.drawString(72, y - 36, f"The model answer for point {n} is written here.")
+        y -= 64
+    pdf.showPage()
+    pdf.save()
+    return buffer.getvalue()
+
+
+def textbook_chapter_pdf() -> bytes:
+    """A textbook chapter in one file: explanatory prose, a worked example, an exercise block of
+    MCQs and an answer table — the mixed-content case."""
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer)
+    y = 760
+    for line in [
+        "Chapter 3: Percentages",
+        "A percentage expresses a number as a fraction of one hundred. It is",
+        "useful for comparing changes over time and for pricing questions.",
+        "Example 1. A price rises by 20% and then falls by 10%.",
+        "Solution: successive change = 20 - 10 - (20 x 10)/100 = 8% net rise.",
+        "Exercise 1",
+        "Q.1 A price rises by 20% and then falls by 10%. Net change?",
+        "(1) 8% rise   (2) 10% rise   (3) 8% fall   (4) 10% fall",
+        "Q.2 30% of 200 is",
+        "(1) 40   (2) 60   (3) 70   (4) 90",
+        "Answers",
+        "1-(1) 2-(2)",
+    ]:
+        pdf.drawString(72, y, line)
+        y -= 20
+    pdf.showPage()
+    pdf.save()
+    return buffer.getvalue()
+
+
+def lecture_notes_pdf() -> bytes:
+    """Lecture notes with no questions at all (prose and bullets)."""
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer)
+    y = 760
+    for line in [
+        "Linear equations — lecture notes",
+        "A linear equation is an equation of the first degree.",
+        "• The slope of y = mx + c is m.",
+        "• Two lines are parallel when their slopes are equal.",
+        "• Practice: rewrite word problems as equations first.",
+    ]:
+        pdf.drawString(72, y, line)
+        y -= 22
     pdf.showPage()
     pdf.save()
     return buffer.getvalue()
