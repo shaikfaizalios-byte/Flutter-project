@@ -2,6 +2,7 @@
 provider (no network), and the endpoint that queues it."""
 
 import uuid
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -18,6 +19,7 @@ from app.integrations.ai import AIProviderError
 from app.integrations.storage import LocalDocumentStorage
 from app.models.ai import AIGeneration
 from app.models.document import Document, DocumentPage, DocumentStatus
+from app.models.plus import AIAllowanceAction, Subscription, WebPayment
 from app.models.question import Question, VerificationStatus
 from app.models.user import User
 from app.services.ai_paper_reader import AiPaperReader, batches
@@ -112,6 +114,48 @@ def paper(db: Session, storage: LocalDocumentStorage, owner: User, pages: list[s
                             char_count=len(text)))  # fmt: skip
     db.flush()
     return doc
+
+
+def test_failed_queued_read_restores_one_paid_action(
+    make_api: AppFactory,
+    ai: FakeAIProvider,
+    db_session: Session,
+    storage: LocalDocumentStorage,
+    settings: Settings,
+    user: User,
+) -> None:
+    now = datetime.now(UTC)
+    payment = WebPayment(
+        owner_id=user.id,
+        provider="razorpay",
+        environment="staging",
+        order_id="read-period",
+        amount_paise=9900,
+        days=30,
+        status="success",
+        granted_from=now - timedelta(days=1),
+        granted_until=now + timedelta(days=29),
+        paid_at=now,
+    )
+    db_session.add_all(
+        [
+            payment,
+            Subscription(owner_id=user.id, source="web", active_until=payment.granted_until),
+        ]
+    )
+    doc = paper(db_session, storage, user, [PAGE_1])
+    api = make_api(ai, plus_required_for_ai=True)
+    assert api.post(f"/api/v1/ai/documents/{doc.id}/read").status_code == 202
+    action = db_session.scalar(
+        select(AIAllowanceAction).where(AIAllowanceAction.payment_id == payment.id)
+    )
+    assert action is not None
+    action_id = action.id
+    reader = AiPaperReader(None, storage, settings)
+    assert reader.claim_next(db_session) == doc.id
+    reader.read(db_session, doc.id)
+    assert db_session.get(AIAllowanceAction, action_id) is None
+    assert doc.ai_read_status == "failed"
 
 
 def test_a_paper_is_read_page_by_page_and_reviewed_questions_are_kept(

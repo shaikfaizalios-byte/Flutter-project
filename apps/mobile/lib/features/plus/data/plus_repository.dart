@@ -113,6 +113,7 @@ class PlusStatus {
     this.playProductIds = const [],
     this.playAccountId,
     this.webOffer,
+    this.aiAllowancePeriod = 'month',
   });
 
   factory PlusStatus.fromJson(Map<String, dynamic> json) => PlusStatus(
@@ -125,6 +126,7 @@ class PlusStatus {
     aiUsedThisMonth: json['ai_used_this_month'] as int,
     aiMonthlyAllowance: json['ai_monthly_allowance'] as int,
     periodResetsAt: DateTime.parse(json['period_resets_at'] as String),
+    aiAllowancePeriod: json['ai_allowance_period'] as String? ?? 'month',
     testMode: json['test_mode'] as bool,
     purchasesAvailable: json['purchases_available'] as bool,
     playProductIds: [for (final id in json['play_product_ids'] as List<dynamic>? ?? []) '$id'],
@@ -143,6 +145,7 @@ class PlusStatus {
   final int aiUsedThisMonth;
   final int aiMonthlyAllowance;
   final DateTime periodResetsAt;
+  final String aiAllowancePeriod;
 
   /// The server lets learners start a free test subscription (development only).
   final bool testMode;

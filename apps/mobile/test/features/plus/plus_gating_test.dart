@@ -75,6 +75,9 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining("You've used this month's AI requests"), findsOneWidget);
+    expect(
+      find.textContaining("You've used the AI requests for your current access period"),
+      findsOneWidget,
+    );
   });
 }

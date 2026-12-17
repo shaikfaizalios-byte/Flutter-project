@@ -2,23 +2,27 @@
 subscriptions, operator grants (CLI) and the staging/production guard."""
 
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from app.api.v1.endpoints.plus import get_plus_service
 from app.cli import plus as plus_cli
 from app.core.config import Settings
 from app.domain import ai_content
+from app.domain.errors import AIAllowanceUsedError
 from app.integrations.storage import LocalDocumentStorage
 from app.main import create_app
 from app.models.ai import AIGeneration
-from app.models.plus import Subscription
+from app.models.plus import AIAllowanceAction, Subscription, WebPayment
 from app.models.user import User
 from app.services.plus_service import PlusService, month_bounds
+from app.services.web_billing_service import take_back
 from tests.conftest import auth_headers, make_user
 from tests.fakes import FakeAIProvider
 
@@ -108,6 +112,7 @@ def test_status_counts_this_months_successful_ai_requests(
         "ai_used_this_month": 2,
         "ai_monthly_allowance": 250,
         "period_resets_at": "2026-11-01T00:00:00Z",
+        "ai_allowance_period": "month",
         "test_mode": False,
         "purchases_available": False,
         "play_product_ids": [],
@@ -226,6 +231,217 @@ def gated(
 
 def ask(client: TestClient) -> Any:
     return client.post("/api/v1/ai/quick-answer", json={"text": "what is a percentage"})
+
+
+def test_paid_web_period_counts_learner_actions_and_enforces_300(
+    gated: tuple[TestClient, FakeAIProvider], db_session: Session, user: User
+) -> None:
+    client, ai = gated
+    now = datetime.now(UTC)
+    payment = WebPayment(
+        owner_id=user.id,
+        provider="razorpay",
+        environment="staging",
+        order_id="web-period-test",
+        amount_paise=9900,
+        currency="INR",
+        days=30,
+        status="success",
+        granted_from=now - timedelta(days=1),
+        granted_until=now + timedelta(days=29),
+        paid_at=now,
+    )
+    db_session.add_all(
+        [
+            payment,
+            Subscription(
+                owner_id=user.id, plan="plus", source="web", active_until=payment.granted_until
+            ),
+        ]
+    )
+    db_session.flush()
+    ai.responses = [{"answer": "A share of 100.", "confident": True}]
+    assert ask(client).status_code == 200
+    status = client.get("/api/v1/me/plus").json()
+    assert (
+        status["ai_allowance_period"],
+        status["ai_used_this_month"],
+        status["ai_monthly_allowance"],
+    ) == ("purchase", 1, 300)
+    db_session.add_all(
+        [AIAllowanceAction(owner_id=user.id, payment_id=payment.id) for _ in range(299)]
+    )
+    db_session.commit()
+    assert ask(client).status_code == 429
+    assert len(ai.calls) == 1
+
+
+def test_web_allowance_does_not_reset_at_calendar_month(
+    settings: Settings, db_session: Session, user: User
+) -> None:
+    start = datetime(2026, 1, 25, tzinfo=UTC)
+    end = start + timedelta(days=30)
+    payment = WebPayment(
+        owner_id=user.id,
+        provider="razorpay",
+        environment="staging",
+        order_id="cross-month-test",
+        amount_paise=9900,
+        currency="INR",
+        days=30,
+        status="success",
+        granted_from=start,
+        granted_until=end,
+        paid_at=start,
+    )
+    db_session.add_all([payment, Subscription(owner_id=user.id, source="web", active_until=end)])
+    db_session.flush()
+    db_session.add(AIAllowanceAction(owner_id=user.id, payment_id=payment.id))
+    db_session.flush()
+    plus = PlusService(db_session, user.id, settings, now=lambda: datetime(2026, 2, 2, tzinfo=UTC))
+    status = plus.status()
+    assert status.ai_used_this_month == 1
+    assert status.period_resets_at == end
+
+
+def test_queued_purchase_gets_a_fresh_allowance_when_its_period_starts(
+    settings: Settings, db_session: Session, user: User
+) -> None:
+    start = datetime(2026, 1, 25, tzinfo=UTC)
+    boundary = start + timedelta(days=30)
+    end = boundary + timedelta(days=30)
+    first = WebPayment(
+        owner_id=user.id,
+        provider="razorpay",
+        environment="staging",
+        order_id="first-period",
+        amount_paise=9900,
+        days=30,
+        status="success",
+        granted_from=start,
+        granted_until=boundary,
+        paid_at=start,
+    )
+    second = WebPayment(
+        owner_id=user.id,
+        provider="razorpay",
+        environment="staging",
+        order_id="second-period",
+        amount_paise=9900,
+        days=30,
+        status="success",
+        granted_from=boundary,
+        granted_until=end,
+        paid_at=start,
+    )
+    db_session.add_all(
+        [first, second, Subscription(owner_id=user.id, source="web", active_until=end)]
+    )
+    db_session.flush()
+    db_session.add(AIAllowanceAction(owner_id=user.id, payment_id=first.id))
+    db_session.flush()
+    before = PlusService(db_session, user.id, settings, now=lambda: boundary - timedelta(seconds=1))
+    after = PlusService(db_session, user.id, settings, now=lambda: boundary)
+    assert (before.status().ai_used_this_month, before.status().period_resets_at) == (1, boundary)
+    assert (after.status().ai_used_this_month, after.status().period_resets_at) == (0, end)
+
+
+def test_refunding_active_purchase_moves_next_period_forward(
+    settings: Settings, db_session: Session, user: User
+) -> None:
+    now = datetime(2026, 2, 1, tzinfo=UTC)
+    first = WebPayment(
+        owner_id=user.id,
+        provider="razorpay",
+        environment="staging",
+        order_id="refund-first",
+        amount_paise=9900,
+        days=30,
+        status="success",
+        granted_from=now - timedelta(days=10),
+        granted_until=now + timedelta(days=20),
+        paid_at=now - timedelta(days=10),
+    )
+    second = WebPayment(
+        owner_id=user.id,
+        provider="razorpay",
+        environment="staging",
+        order_id="refund-second",
+        amount_paise=9900,
+        days=30,
+        status="success",
+        granted_from=now + timedelta(days=20),
+        granted_until=now + timedelta(days=50),
+        paid_at=now,
+    )
+    db_session.add_all(
+        [
+            first,
+            second,
+            Subscription(owner_id=user.id, source="web", active_until=second.granted_until),
+        ]
+    )
+    db_session.flush()
+    take_back(db_session, first, now)
+    db_session.flush()
+    status = PlusService(db_session, user.id, settings, now=lambda: now).status()
+    assert first.status == "refunded"
+    assert second.granted_from == now
+    assert status.period_resets_at == now + timedelta(days=30)
+    assert status.ai_allowance_period == "purchase"
+
+
+def test_last_web_action_is_reserved_only_once_under_concurrency(
+    settings: Settings, db_engine: Any
+) -> None:
+    now = datetime.now(UTC)
+    with Session(db_engine, expire_on_commit=False) as session:
+        user = make_user(session, f"quota-race-{now.timestamp()}@example.com")
+        payment = WebPayment(
+            owner_id=user.id,
+            provider="razorpay",
+            environment="staging",
+            order_id=f"race-{user.id}",
+            amount_paise=9900,
+            days=30,
+            status="success",
+            granted_from=now - timedelta(days=1),
+            granted_until=now + timedelta(days=29),
+            paid_at=now,
+        )
+        session.add_all(
+            [
+                payment,
+                Subscription(owner_id=user.id, source="web", active_until=payment.granted_until),
+            ]
+        )
+        session.flush()
+        session.add_all(
+            [AIAllowanceAction(owner_id=user.id, payment_id=payment.id) for _ in range(299)]
+        )
+        session.commit()
+        owner_id = user.id
+
+    def attempt() -> str:
+        with Session(db_engine, expire_on_commit=False) as session:
+            plus = PlusService(
+                session, owner_id, settings.model_copy(update={"plus_required_for_ai": True})
+            )
+            try:
+                plus.reserve_action()
+                return "reserved"
+            except AIAllowanceUsedError:
+                session.rollback()
+                return "refused"
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: attempt(), range(2)))
+        assert sorted(results) == ["refused", "reserved"]
+    finally:
+        with Session(db_engine) as session:
+            session.execute(delete(User).where(User.id == owner_id))
+            session.commit()
 
 
 def test_ai_requests_need_plus_and_stop_at_the_allowance(

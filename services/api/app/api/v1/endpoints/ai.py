@@ -1,13 +1,19 @@
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile, status
+from sqlalchemy import event
+from sqlalchemy.orm import Session
 
 from app.api.deps import CurrentUser, client_key
 from app.api.v1.endpoints.documents import guard_upload
 from app.core.config import Settings, get_settings
 from app.database.session import DbSession
 from app.integrations.ai import AIProvider
+from app.models.ai import AIGeneration
+from app.models.ladder import LadderSession
 from app.schemas.ai import (
     AIStatus,
     AnswerCheckRead,
@@ -59,6 +65,35 @@ AI_ERRORS: dict[int | str, dict[str, Any]] = {
 }
 
 
+@contextmanager
+def _track_action(
+    session: Session, plus: PlusService, action: uuid.UUID | None, *, queued: bool = False
+) -> Iterator[None]:
+    """Release a reservation if no useful AI output was produced, except for queued jobs."""
+    used = False
+
+    def observe(db: Session, _flush_context: object, _instances: object) -> None:
+        nonlocal used
+        used = used or any(
+            isinstance(row, AIGeneration) and row.outcome in ("ok", "partial") for row in db.new
+        )
+
+    if action is not None:
+        event.listen(session, "before_flush", observe)
+    try:
+        yield
+    except BaseException:
+        plus.release_action(action)
+        raise
+    else:
+        if action is not None and not (used or queued):
+            plus.release_action(action)
+    finally:
+        if action is not None:
+            event.remove(session, "before_flush", observe)
+        session.info.pop("ai_allowance_action", None)
+
+
 def get_ai_provider(request: Request) -> AIProvider | None:
     provider: AIProvider | None = request.app.state.ai_provider
     return provider
@@ -79,18 +114,45 @@ def guard_ai(
     session: DbSession,
     settings: Annotated[Settings, Depends(get_settings)],
     provider: Annotated[AIProvider | None, Depends(get_ai_provider)],
-) -> None:
+) -> Iterator[None]:
     """Calls that reach the AI provider: rate limit per account (cost and abuse), then PrepLoop
     Plus (active subscription, allowance left). Without a provider the endpoint itself answers
     that AI is off."""
     request.app.state.ai_rate_limiter.check(client_key(request, user))
-    if provider is not None:
-        PlusService(session, user.id, settings).check_ai_allowed()
+    plus = PlusService(session, user.id, settings)
+    action = plus.reserve_action() if provider is not None else None
+    queued = request.url.path.endswith("/read") and "/ai/documents/" in request.url.path
+    with _track_action(session, plus, action, queued=queued):
+        yield
 
 
-def limit_ai_rate(request: Request, user: CurrentUser) -> None:
+def limit_ai_rate(
+    request: Request,
+    user: CurrentUser,
+    session: DbSession,
+    settings: Annotated[Settings, Depends(get_settings)],
+    provider: Annotated[AIProvider | None, Depends(get_ai_provider)],
+) -> Iterator[None]:
     """The per-account rate limit alone, for calls that decide about Plus themselves."""
     request.app.state.ai_rate_limiter.check(client_key(request, user))
+    action = None
+    plus = PlusService(session, user.id, settings)
+    # Starting/planning a ladder does not call AI. Its free first round stays free.
+    if provider is not None and request.url.path.endswith("/generate"):
+        try:
+            session_id = uuid.UUID(request.path_params.get("session_id", ""))
+        except ValueError:
+            session_id = None
+        ladder_session = session.get(LadderSession, session_id) if session_id else None
+        round_number = int(request.path_params.get("round_number", 0))
+        if (
+            ladder_session is not None
+            and ladder_session.owner_id == user.id
+            and not (ladder_session.free and round_number == 1)
+        ):
+            action = plus.reserve_action()
+    with _track_action(session, plus, action):
+        yield
 
 
 Service = Annotated[AIService, Depends(get_ai_service)]
@@ -239,9 +301,7 @@ def check_answer(
     summary="An on-demand step-by-step solution for a verified question with an answer "
     "(nothing is stored; 'simple' explains in plain words)",
 )
-def solve_question(
-    question_id: uuid.UUID, body: SolutionRequest, service: Service
-) -> SolutionRead:
+def solve_question(question_id: uuid.UUID, body: SolutionRequest, service: Service) -> SolutionRead:
     return service.solve_question(question_id, body)
 
 

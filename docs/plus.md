@@ -8,11 +8,15 @@ practice, mock tests, revision, reminders and progress never need Plus.
 - `subscriptions` (migration 0023): one row per account — `plan` (`plus`), `source`
   (`test` | `operator` | `play` | `web`), `active_until`, optional `note`. Deleted with the
   account, included in the account export. Active means `active_until > now`.
-- `GET /api/v1/me/plus` → `active`, `source`, `active_until`, `ai_used_this_month`,
-  `ai_monthly_allowance` (`PREPLOOP_PLUS_AI_MONTHLY_ALLOWANCE`, default 300), `period_resets_at`
-  (next calendar month, UTC), `test_mode`, `purchases_available` (false: no store yet).
-- AI use is counted from `ai_generations` (outcome `ok`/`partial`, this calendar month, UTC);
-  failed requests don't count. No text is stored, as for every AI call.
+- `GET /api/v1/me/plus` returns the allowance, usage and end of the current period in the
+  existing `ai_used_this_month`, `ai_monthly_allowance` and `period_resets_at` fields for client
+  compatibility. `ai_allowance_period` distinguishes `purchase` from `month`.
+- Each paid web order provides 300 learner AI actions for its access period, including one action
+  for a paper read even when the worker makes multiple provider calls. An action with no useful
+  output or a failed paper-reading job returns its reserved slot. Provider calls remain in
+  `ai_generations` for cost auditing. Other Plus sources retain the monthly allowance.
+- Migration 0073 starts tracking actions from deployment onward. Historical provider-call logs
+  cannot reliably reconstruct actions, so existing paid periods start with zero tracked actions.
 - Test mode (`PREPLOOP_PLUS_TEST_MODE=true`, development only — staging/production settings
   refuse it): `POST /api/v1/me/plus/test {days: 1-31}` starts a free test subscription,
   `DELETE /api/v1/me/plus/test` ends it. A test never replaces an operator or store subscription.
@@ -23,10 +27,10 @@ practice, mock tests, revision, reminders and progress never need Plus.
   every endpoint that calls the AI provider (`guard_ai` in `app/api/v1/endpoints/ai.py`: search
   answers, quick answers, explanations, generated questions, topic drafts/suggestions, reading a
   paper) first checks `PlusService.check_ai_allowed()`: no active subscription → 403
-  `plus_required`; allowance used this month → 429 `ai_allowance_used` with `Retry-After` until the
-  month resets. Nothing reaches the provider then. Without a provider the endpoints still answer 503
-  `ai_disabled`. Reading a paper is checked when it is queued; the worker's page calls then count
-  against the allowance. `GET /ai/status` adds `requires_plus`, `plus_active`,
+  `plus_required`; allowance used → 429 `ai_allowance_used` with `Retry-After` until the current
+  period ends. Nothing reaches the provider then. Without a provider the endpoints still answer 503
+  `ai_disabled`. Reading a paper reserves a single action when it is queued.
+  `GET /ai/status` adds `requires_plus`, `plus_active`,
   `ai_left_this_month`. App: `AiStatus.needsPlus` → `PlusPrompt` ("See Plus") in place of the
   search's AI panel and the "Read with AI" button; other AI actions explain the error with a
   "See Plus" snackbar action. Starting/ending a test refreshes the AI status.
@@ -41,7 +45,7 @@ A learner without Plus may start `PREPLOOP_LADDER_FREE_PER_DAY` Challenge Ladder
 0 switches it off). The server counts them (`ladder_sessions.free`, by UTC day, so the next one
 comes at 05:30 in India) and a free ladder is **one round of 5 questions**: "Test me more" and a
 second ladder the same day answer `403 plus_required`. Every other AI feature stays Plus-only.
-With Plus nothing is counted as free; the monthly AI allowance applies as before. The app shows
+With Plus nothing is counted as free; the account's current AI allowance applies. The app shows
 "Free today: 1 ladder…" before the start and when the next free one comes once it is used
 (`LadderOverview.free_per_day` / `free_left_today`). AI labels are unchanged.
 

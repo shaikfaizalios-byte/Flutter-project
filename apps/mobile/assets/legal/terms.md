@@ -75,10 +75,11 @@ importing papers, reviewing questions, practice, mock tests, revision and progre
 ### What Plus includes
 
 - The AI features shown on the PrepLoop Plus screen (for example quick AI answers, explanations
-  and AI-written practice questions), up to a monthly number of AI requests. The number is shown on
-  that screen (currently 300). Only requests that produce an answer count.
-- The allowance starts again on the 1st of each month (00:00 UTC, which is 05:30 in India). Unused
-  requests do not carry over.
+  and AI-written practice questions). A website purchase includes 300 AI actions for its access
+  period. Each learner action counts once, even if it requires multiple AI calls. Failed actions
+  that produce no useful output do not count.
+- Website allowances apply for the purchased period and unused actions do not carry over. Other
+  Plus plans may use a monthly allowance, as shown on the Plus screen.
 - AI content is always labelled. It can be wrong and is never an official or previous-year
   question. Plus does not promise any exam result.
 - AI depends on outside services. If AI is unavailable for a while, the rest of PrepLoop keeps

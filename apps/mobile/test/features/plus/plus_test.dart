@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:preploop/core/errors/app_failure.dart';
+import 'package:preploop/features/plus/data/plus_repository.dart';
 
 import '../../helpers/pump_app.dart';
 import '../settings/settings_screen_test.dart' show openProfile;
@@ -13,6 +14,18 @@ Future<void> openPlus(WidgetTester tester) async {
 }
 
 void main() {
+  testAppWidgets('web purchase shows usage for the paid period', (tester, db) async {
+    final plus = FakePlusRepository(used: 12)
+      ..source = PlusSource.web
+      ..activeUntil = DateTime.utc(2027, 1, 1)
+      ..aiAllowancePeriod = 'purchase';
+    await pumpPrepLoopApp(tester, db, plus: plus);
+    await openPlus(tester);
+    expect(find.text('300 AI actions per purchased access period.'), findsOneWidget);
+    await scrollTo(tester, find.text('AI use this access period'));
+    expect(find.text('12 of 300 AI requests used'), findsOneWidget);
+    expect(find.textContaining('Access period ends on'), findsOneWidget);
+  });
   testAppWidgets('Profile leads to Plus: free plan, what it includes, this month\'s AI use', (
     tester,
     db,

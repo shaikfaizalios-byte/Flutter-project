@@ -6,7 +6,7 @@ import json
 import logging
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Body, Depends, Request, Response, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
@@ -412,9 +412,16 @@ async def razorpay_callback(
     order_id = await run_in_threadpool(service.order_id_for, rz_order)
     if order_id is None:
         return back("")
-    signature_ok = service.signature_valid(rz_order, payment_id, signature) if signature else None
+    # Failed checkout attempts have no success signature; send the learner back without
+    # treating the form as proof of payment. Success callbacks must be authenticated.
+    if "error[metadata]" in values and not signature:
+        return back(order_id)
+    if not payment_id or not signature or not service.signature_valid(
+        rz_order, payment_id, signature
+    ):
+        raise HTTPException(status_code=400, detail="Invalid Razorpay payment signature.")
     try:
-        await run_in_threadpool(service.refresh, order_id, "callback", signature_ok=signature_ok)
+        await run_in_threadpool(service.refresh, order_id, "callback")
     except StoreUnavailableError:
         logger.warning("Razorpay check failed after a callback; the app will ask again")
     return back(order_id)

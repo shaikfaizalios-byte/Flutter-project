@@ -18,7 +18,7 @@ from app.models.ladder import (
 from app.models.language import LanguageRow
 from app.models.library import LibraryEntry, LibraryVersion
 from app.models.ops import RateLimitCounter
-from app.models.plus import BillingEvent, PlayPurchase, Subscription
+from app.models.plus import AIAllowanceAction, BillingEvent, PlayPurchase, Subscription
 from app.models.practice import Bookmark, PracticeSession, SessionAnswer, SessionItem
 from app.models.progress import TopicCompletion
 from app.models.question import (
@@ -40,6 +40,7 @@ from app.models.taxonomy import TaxonomyLabel, TaxonomyNode, TopicTaxonomyLink
 from app.models.user import AccountCode, RefreshToken, User
 
 __all__ = [
+    "AIAllowanceAction",
     "AIExplanation",
     "AIGeneration",
     "AccountCode",

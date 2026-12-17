@@ -11,6 +11,7 @@ class FakePlusRepository implements PlusRepository {
 
   bool testMode;
   int used;
+  String aiAllowancePeriod = 'month';
 
   /// Play products the server sells; non-empty = purchases available.
   List<String> playProductIds;
@@ -37,6 +38,7 @@ class FakePlusRepository implements PlusRepository {
     aiUsedThisMonth: used,
     aiMonthlyAllowance: 300,
     periodResetsAt: DateTime.utc(2026, 11),
+    aiAllowancePeriod: aiAllowancePeriod,
     testMode: testMode,
     purchasesAvailable: playProductIds.isNotEmpty,
     playProductIds: playProductIds,

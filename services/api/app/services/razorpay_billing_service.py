@@ -174,9 +174,7 @@ class RazorpayBillingService:
         client = self._require_client()
         return client.signature_valid(razorpay_order_id, payment_id, signature)
 
-    def refresh(
-        self, order_id: str, kind: Kind, *, signature_ok: bool | None = None
-    ) -> WebPayment | None:
+    def refresh(self, order_id: str, kind: Kind) -> WebPayment | None:
         """Asks Razorpay for the order's payments and records what it says. None for an
         unknown order."""
         client = self._require_client()
@@ -204,8 +202,6 @@ class RazorpayBillingService:
             data, razorpay_order_id=payment.provider_order_id, amount_paise=payment.amount_paise
         )
         note: str = result
-        if signature_ok is False:
-            note += " signature_failed"  # recorded; Razorpay's answer is what counts anyway
         if result == "mismatch":
             logger.warning("Razorpay payments do not match a PrepLoop order")
             self._event(kind, order_id, payment.owner_id, "refused", note)

@@ -174,7 +174,11 @@ class _PlusDetails extends ConsumerWidget {
                   leading: Icon(Icons.check_circle_outline, color: theme.colorScheme.primary),
                   title: Text(feature),
                 ),
-              Text(l10n.plusAllowance(s.aiMonthlyAllowance)),
+              Text(
+                s.aiAllowancePeriod == 'purchase' || (!s.active && s.webOffer != null)
+                    ? l10n.plusPurchaseAllowance(300)
+                    : l10n.plusAllowance(s.aiMonthlyAllowance),
+              ),
               const SizedBox(height: AppSpacing.xs),
               Text(l10n.plusAiLabelled, style: theme.textTheme.bodySmall),
               if (!aiOn) ...[
@@ -187,7 +191,9 @@ class _PlusDetails extends ConsumerWidget {
         const SizedBox(height: AppSpacing.md),
         SectionCard(
           icon: Icons.data_usage,
-          title: l10n.plusUsageTitle,
+          title: s.aiAllowancePeriod == 'purchase'
+              ? l10n.plusPurchaseUsageTitle
+              : l10n.plusUsageTitle,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -198,7 +204,12 @@ class _PlusDetails extends ConsumerWidget {
                 semanticsLabel: l10n.plusUsage(s.aiUsedThisMonth, s.aiMonthlyAllowance),
               ),
               const SizedBox(height: AppSpacing.xs),
-              Text(l10n.plusResets(date(s.periodResetsAt)), style: theme.textTheme.bodySmall),
+              Text(
+                s.aiAllowancePeriod == 'purchase'
+                    ? l10n.plusPurchaseEnds(date(s.periodResetsAt))
+                    : l10n.plusResets(date(s.periodResetsAt)),
+                style: theme.textTheme.bodySmall,
+              ),
             ],
           ),
         ),

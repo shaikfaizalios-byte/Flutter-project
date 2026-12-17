@@ -329,12 +329,18 @@ def test_the_callback_form_itself_is_never_believed(
     # A correctly signed callback, but Razorpay has no captured payment: nothing is given.
     assert callback(api, rz_order).status_code == 303
     assert not plus(api)["active"]
-    # A forged signature is recorded; only Razorpay's answer counts.
+    # A forged callback cannot trigger a grant even when a captured payment exists.
     gateway.answers[rz_order] = payments(payment(order=rz_order))
-    callback(api, rz_order, signature="0" * 64)
+    assert callback(api, rz_order, signature="0" * 64).status_code == 400
+    missing = api.post(
+        "/api/v1/billing/razorpay/callback",
+        data={"razorpay_order_id": rz_order, "razorpay_payment_id": "pay_TEST000000001"},
+    )
+    assert missing.status_code == 400
+    assert not plus(api)["active"]
+    # A separately authenticated webhook can still reconcile the captured payment.
+    assert webhook(api, payment_event("payment.captured", rz_order)).status_code == 200
     assert plus(api)["active"]
-    notes = db_session.scalars(select(BillingEvent.detail)).all()
-    assert any("signature_failed" in n for n in notes)
 
 
 def test_a_failed_attempt_can_be_paid_again(

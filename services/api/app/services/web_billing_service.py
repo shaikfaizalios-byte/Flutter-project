@@ -35,6 +35,7 @@ from app.domain.errors import (
 )
 from app.integrations.paytm import PaytmClient, PaytmError
 from app.models.plus import BillingEvent, Subscription, WebPayment
+from app.models.user import User
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +68,7 @@ def order_hash(order_id: str) -> str:
 def grant_days(session: Session, payment: WebPayment, now: datetime) -> None:
     """A paid order adds its days after the account's current Plus (a free test subscription
     doesn't count), once. Shared by every website payment provider."""
+    session.execute(select(User.id).where(User.id == payment.owner_id).with_for_update())
     sub = session.get(Subscription, payment.owner_id, with_for_update=True)
     current = (
         sub.active_until
@@ -89,9 +91,27 @@ def grant_days(session: Session, payment: WebPayment, now: datetime) -> None:
 def take_back(session: Session, payment: WebPayment, now: datetime) -> None:
     """A full refund removes the order's days from website Plus (never below now)."""
     if payment.status == "success":
+        session.execute(select(User.id).where(User.id == payment.owner_id).with_for_update())
         sub = session.get(Subscription, payment.owner_id, with_for_update=True)
-        if sub is not None and sub.source == "web":
-            sub.active_until = max(now, sub.active_until - timedelta(days=payment.days))
+        if sub is not None and sub.source == "web" and payment.granted_until:
+            start = payment.granted_from or now
+            remaining = max(timedelta(), payment.granted_until - max(now, start))
+            if remaining:
+                future = session.scalars(
+                    select(WebPayment)
+                    .where(
+                        WebPayment.owner_id == payment.owner_id,
+                        WebPayment.status == "success",
+                        WebPayment.id != payment.id,
+                        WebPayment.granted_from >= payment.granted_until,
+                    )
+                    .order_by(WebPayment.granted_from)
+                ).all()
+                for queued in future:
+                    if queued.granted_from is not None and queued.granted_until is not None:
+                        queued.granted_from -= remaining
+                        queued.granted_until -= remaining
+                sub.active_until = max(now, sub.active_until - remaining)
     else:  # refunded before we ever saw it paid: nothing was given
         payment.granted_from = payment.granted_from or now
         payment.granted_until = payment.granted_until or now

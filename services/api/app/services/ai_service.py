@@ -888,6 +888,7 @@ class AIService:
         if document.ai_read_status in ("queued", "running"):
             raise ConflictError("ai_read_in_progress", "AI is already reading this paper.")
         document.ai_read_status = "queued"
+        document.ai_read_allowance_action_id = self._session.info.get("ai_allowance_action")
         document.ai_read_pages_done = 0
         document.ai_read_error = None
         document.ai_read_suggested = False  # the learner answered the hint

@@ -5559,6 +5559,24 @@ abstract class AppLocalizations {
   /// **'Up to {count} AI requests a month.'**
   String plusAllowance(int count);
 
+  /// No description provided for @plusPurchaseAllowance.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} AI actions per purchased access period.'**
+  String plusPurchaseAllowance(int count);
+
+  /// No description provided for @plusPurchaseUsageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'AI use this access period'**
+  String get plusPurchaseUsageTitle;
+
+  /// No description provided for @plusPurchaseEnds.
+  ///
+  /// In en, this message translates to:
+  /// **'Access period ends on {date}'**
+  String plusPurchaseEnds(String date);
+
   /// No description provided for @plusAiLabelled.
   ///
   /// In en, this message translates to:
@@ -6498,7 +6516,7 @@ abstract class AppLocalizations {
   /// No description provided for @aiErrorAllowanceUsed.
   ///
   /// In en, this message translates to:
-  /// **'You\'ve used this month\'s AI requests. They reset at the start of next month.'**
+  /// **'You\'ve used the AI requests for your current access period.'**
   String get aiErrorAllowanceUsed;
 
   /// No description provided for @plusSee.

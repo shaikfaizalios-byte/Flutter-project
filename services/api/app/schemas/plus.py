@@ -28,6 +28,7 @@ class PlusStatus(BaseModel):
     ai_used_this_month: int
     ai_monthly_allowance: int
     period_resets_at: datetime
+    ai_allowance_period: Literal["month", "purchase"] = "month"
     # A development server lets learners start a free test subscription.
     test_mode: bool
     # Plus can be bought on this server (Google Play is configured; docs/plus.md).

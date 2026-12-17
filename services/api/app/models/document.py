@@ -108,6 +108,9 @@ class Document(Base):
     # Reading the questions with AI when the rules can't (asked by the learner; run by the
     # worker): none | queued | running | completed | failed.
     ai_read_status: Mapped[str] = mapped_column(String(10), default="none", server_default="none")
+    ai_read_allowance_action_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("ai_allowance_actions.id", ondelete="SET NULL")
+    )
     ai_read_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ai_read_pages_done: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     ai_read_error: Mapped[str | None] = mapped_column(String(40))

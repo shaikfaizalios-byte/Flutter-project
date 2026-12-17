@@ -3398,6 +3398,19 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String plusPurchaseAllowance(int count) {
+    return '$count AI actions per purchased access period.';
+  }
+
+  @override
+  String get plusPurchaseUsageTitle => 'AI use this access period';
+
+  @override
+  String plusPurchaseEnds(String date) {
+    return 'Access period ends on $date';
+  }
+
+  @override
   String get plusAiLabelled => 'Everything AI writes is labelled as AI and can be wrong.';
 
   @override
@@ -3986,8 +3999,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get aiErrorPlusRequired => 'AI features are part of PrepLoop Plus.';
 
   @override
-  String get aiErrorAllowanceUsed =>
-      'You\'ve used this month\'s AI requests. They reset at the start of next month.';
+  String get aiErrorAllowanceUsed => 'You\'ve used the AI requests for your current access period.';
 
   @override
   String get plusSee => 'See Plus';

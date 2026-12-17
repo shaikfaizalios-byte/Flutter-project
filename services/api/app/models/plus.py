@@ -149,3 +149,17 @@ class WebPayment(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class AIAllowanceAction(Base):
+    """One learner action reserved against a particular paid web period."""
+
+    __tablename__ = "ai_allowance_actions"
+    __table_args__ = (Index("ix_ai_allowance_actions_payment", "payment_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    payment_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("web_payments.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -18,7 +18,7 @@ from app.models.events import AttemptEvent
 from app.models.exam import Exam
 from app.models.feedback import Suggestion
 from app.models.ladder import LadderSession, LadderStep
-from app.models.plus import PlayPurchase, Subscription, WebPayment
+from app.models.plus import AIAllowanceAction, PlayPurchase, Subscription, WebPayment
 from app.models.practice import Bookmark, PracticeSession, SessionAnswer, SessionItem
 from app.models.progress import TopicCompletion
 from app.models.question import (
@@ -156,6 +156,9 @@ def _fill_account(db: Session, user: User) -> None:
     )
     db.add(document)
     db.flush()
+    payment = db.scalar(select(WebPayment).where(WebPayment.owner_id == user.id))
+    assert payment is not None
+    db.add(AIAllowanceAction(owner_id=user.id, payment_id=payment.id))
     db.add_all(
         [
             ContentRights(

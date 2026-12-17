@@ -2,6 +2,7 @@
 request, the citation check, spreading over papers, and the whole loop with a fake AI."""
 
 import uuid
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -22,6 +23,7 @@ from app.domain.study_requests import (
 )
 from app.models.ai import AIGeneration
 from app.models.document import Document, DocumentStatus
+from app.models.plus import AIAllowanceAction, Subscription, WebPayment
 from app.models.user import User
 from tests.conftest import make_user
 from tests.fakes import FakeAIProvider
@@ -370,6 +372,43 @@ def test_a_long_paper_is_read_in_batches_then_merged(
         select(AIGeneration).where(AIGeneration.task == "paper_summary")
     ).all()
     assert len(logs) == 4
+
+
+def test_long_paper_summary_uses_one_paid_action(
+    make_api: AppFactory, ai: FakeAIProvider, db_session: Session, document: Document, user: User
+) -> None:
+    now = datetime.now(UTC)
+    payment = WebPayment(
+        owner_id=user.id,
+        provider="razorpay",
+        environment="staging",
+        order_id="summary-period",
+        amount_paise=9900,
+        days=30,
+        status="success",
+        granted_from=now - timedelta(days=1),
+        granted_until=now + timedelta(days=29),
+        paid_at=now,
+    )
+    db_session.add_all(
+        [
+            payment,
+            Subscription(owner_id=user.id, source="web", active_until=payment.granted_until),
+        ]
+    )
+    db_session.flush()
+    half = "word " * (SUMMARY_BATCH_CHARS // 10)
+    for number in range(1, 4):
+        add_page(db_session, document, number, f"Page {number} " + half + half)
+    ai.responses = [points("S1"), points("S2"), points("S3"), points("S1", "S3")]
+    api = make_api(ai, plus_required_for_ai=True)
+    response = api.post(SEARCH, json={"text": "summarize this pdf", "exam_code": "SSC_CHSL"})
+    assert response.status_code == 200
+    assert len(ai.calls) == 4
+    actions = db_session.scalars(
+        select(AIAllowanceAction).where(AIAllowanceAction.payment_id == payment.id)
+    ).all()
+    assert len(actions) == 1
 
 
 def test_a_paper_of_another_account_cannot_be_summarised(

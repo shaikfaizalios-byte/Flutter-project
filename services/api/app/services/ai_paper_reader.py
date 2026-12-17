@@ -24,6 +24,7 @@ from app.integrations.ai import AIProvider, AIProviderError, AIResult
 from app.integrations.storage import DocumentStorage
 from app.models.ai import AIGeneration
 from app.models.document import Document, DocumentPage
+from app.models.plus import AIAllowanceAction
 from app.models.question import (
     Passage,
     Question,
@@ -110,6 +111,12 @@ class AiPaperReader:
             return
         document.ai_read_status = "failed" if error else "completed"
         document.ai_read_error = error
+        action_id = document.ai_read_allowance_action_id
+        document.ai_read_allowance_action_id = None
+        if error and action_id:
+            action = session.get(AIAllowanceAction, action_id)
+            if action is not None:
+                session.delete(action)
         session.commit()
 
     def _read(self, session: Session, document: Document) -> str | None:

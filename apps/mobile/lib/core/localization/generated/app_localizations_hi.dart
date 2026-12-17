@@ -3401,6 +3401,19 @@ class AppLocalizationsHi extends AppLocalizations {
   }
 
   @override
+  String plusPurchaseAllowance(int count) {
+    return 'खरीदी गई प्रत्येक अवधि में $count AI क्रियाएँ।';
+  }
+
+  @override
+  String get plusPurchaseUsageTitle => 'इस अवधि में AI का उपयोग';
+
+  @override
+  String plusPurchaseEnds(String date) {
+    return 'पहुँच की अवधि $date को समाप्त होगी';
+  }
+
+  @override
   String get plusAiLabelled => 'AI जो भी लिखता है उस पर AI का लेबल होता है और वह गलत हो सकता है।';
 
   @override
@@ -3986,8 +3999,7 @@ class AppLocalizationsHi extends AppLocalizations {
   String get aiErrorPlusRequired => 'AI सुविधाएँ PrepLoop Plus का हिस्सा हैं।';
 
   @override
-  String get aiErrorAllowanceUsed =>
-      'आपने इस महीने के AI अनुरोध इस्तेमाल कर लिए हैं। वे अगले महीने की शुरुआत में फिर मिलेंगे।';
+  String get aiErrorAllowanceUsed => 'आपने अपनी वर्तमान अवधि के AI अनुरोध इस्तेमाल कर लिए हैं।';
 
   @override
   String get plusSee => 'Plus देखें';
