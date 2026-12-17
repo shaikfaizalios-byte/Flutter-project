@@ -11,6 +11,13 @@ Code:
 AI is **optional and off by default**. Every AI result is labelled "AI-generated", stored with its
 provenance, and reviewed before learners rely on it. AI never produces previous-year questions and never feeds mock tests.
 
+For Gemini, set `PREPLOOP_AI_PROVIDER=gemini` and `PREPLOOP_GEMINI_API_KEY` in the server's
+`services/api/.env`. `PREPLOOP_GEMINI_MODEL` selects the model and defaults to
+`gemini-4-hydrogen`. The existing Anthropic key and model settings remain available when
+`PREPLOOP_AI_PROVIDER=anthropic` (the default). Restart the API and worker after changing
+settings. Gemini web search is unavailable in this adapter, so ladder references use the
+existing no-web fallback. Validate the model and account access before rollout.
+
 ## Provider, model, cost and data handling
 
 | Item | Choice |

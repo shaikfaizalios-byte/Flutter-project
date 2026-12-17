@@ -8,6 +8,9 @@ deterministic fake in ``tests/fakes.py``. Prompts and document text are never lo
 import base64
 import json
 import logging
+import re
+import urllib.error
+import urllib.request
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -232,8 +235,114 @@ class AnthropicProvider:
         return hits[:max_results]
 
 
+class GeminiProvider:
+    """Gemini Developer API with structured JSON responses."""
+
+    name = "gemini"
+
+    def __init__(self, api_key: str, model: str, timeout_seconds: float) -> None:
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,100}", model):
+            raise ValueError("Invalid Gemini model name")
+        self._api_key = api_key
+        self._model = model
+        self._timeout_seconds = timeout_seconds
+
+    @property
+    def model(self) -> str:
+        return self._model
+
+    def complete_json(
+        self,
+        *,
+        system: str,
+        prompt: str,
+        schema: dict[str, Any],
+        max_tokens: int,
+        images: Sequence[bytes] = (),
+    ) -> AIResult:
+        parts: list[dict[str, Any]] = [
+            {
+                "inlineData": {
+                    "mimeType": "image/png",
+                    "data": base64.b64encode(image).decode("ascii"),
+                }
+            }
+            for image in images
+        ]
+        parts.append({"text": prompt})
+        payload = {
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": parts}],
+            "generationConfig": {
+                "maxOutputTokens": max_tokens,
+                "responseMimeType": "application/json",
+                "responseJsonSchema": schema,
+            },
+        }
+        request = urllib.request.Request(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{self._model}:generateContent",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", "x-goog-api-key": self._api_key},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=self._timeout_seconds) as response:  # noqa: S310
+                result = json.load(response)
+        except urllib.error.HTTPError as exc:
+            if exc.code in (401, 403):
+                raise AIProviderError("provider_auth", retryable=False) from exc
+            if exc.code == 429:
+                raise AIProviderError("provider_rate_limited") from exc
+            raise AIProviderError(f"provider_status_{exc.code}", retryable=exc.code >= 500) from exc
+        except TimeoutError as exc:
+            raise AIProviderError("timeout") from exc
+        except urllib.error.URLError as exc:
+            if isinstance(exc.reason, TimeoutError):
+                raise AIProviderError("timeout") from exc
+            raise AIProviderError("connection") from exc
+        except OSError as exc:
+            raise AIProviderError("connection") from exc
+        except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+            raise AIProviderError("invalid_json") from exc
+
+        try:
+            candidate = result["candidates"][0]
+            reason = candidate.get("finishReason")
+            if reason == "MAX_TOKENS":
+                raise AIProviderError("truncated")
+            if reason != "STOP":
+                raise AIProviderError("refused", retryable=False)
+            text = "".join(
+                part.get("text", "")
+                for part in candidate["content"]["parts"]
+                if not part.get("thought")
+            )
+            data = json.loads(text)
+            if not isinstance(data, dict):
+                raise ValueError("Expected an object")
+            usage = result.get("usageMetadata", {})
+            return AIResult(
+                data=data,
+                input_tokens=int(usage.get("promptTokenCount", 0)),
+                output_tokens=int(usage.get("candidatesTokenCount", 0))
+                + int(usage.get("thoughtsTokenCount", 0)),
+            )
+        except (AttributeError, KeyError, IndexError, TypeError, ValueError) as exc:
+            raise AIProviderError("invalid_json") from exc
+
+    def search_web(self, *, query: str, max_results: int) -> list[WebSearchHit]:
+        raise AIProviderError("web_search_unavailable", retryable=False)
+
+
 def provider_from_settings(settings: Settings) -> AIProvider | None:
     """The configured provider, or None when AI is switched off (no API key)."""
+    if settings.ai_provider == "gemini":
+        key = settings.gemini_api_key
+        if key is None or not key.get_secret_value().strip():
+            return None
+        return GeminiProvider(
+            key.get_secret_value().strip(), settings.gemini_model, settings.ai_timeout_seconds
+        )
     if settings.ai_api_key is None or not settings.ai_api_key.get_secret_value().strip():
         return None
     return AnthropicProvider(

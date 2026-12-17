@@ -77,9 +77,12 @@ class Settings(BaseSettings):
     # run `python -m app.workers.document_worker` as a separate process instead.
     document_worker_in_process: bool = True
     document_worker_poll_seconds: float = Field(default=2.0, gt=0)
-    # Optional AI assistance (Anthropic Claude). Off unless an API key is configured; the key
+    # Optional AI assistance. Off unless the selected provider's key is configured; the key
     # stays on the server and is never logged or returned.
     ai_api_key: SecretStr | None = None
+    ai_provider: Literal["anthropic", "gemini"] = "anthropic"
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str = "gemini-4-hydrogen"
     ai_model: str = "claude-haiku-5-5"
     ai_timeout_seconds: float = Field(default=60.0, gt=0, le=600)
     ai_max_output_tokens: int = Field(default=4000, ge=256, le=32000)
