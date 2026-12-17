@@ -40,6 +40,21 @@ def test_opposite_task_and_different_target_do_not_merge() -> None:
     assert similar_groups([StemItem(1, "a", "science", a), StemItem(2, "b", "science", b)]) == []
 
 
+def test_interchanging_numbers_and_signs_are_distinct_tasks() -> None:
+    a = "Which numbers must be interchanged to make the following equation correct?"
+    b = "Which signs and numbers must be interchanged to make the following equation correct?"
+    c = "Which numbers should be interchanged to make the following equation correct?"
+    d = "Which signs should be interchanged to make the following equation correct?"
+    assert similar_groups(
+        [
+            StemItem(1, "a", "math", a),
+            StemItem(2, "b", "math", b),
+            StemItem(3, "c", "math", c),
+            StemItem(4, "d", "math", d),
+        ]
+    ) == [[1, 3]]
+
+
 def test_method_retrieval_across_different_vocabulary_and_topics() -> None:
     items = [
         StemItem(1, "a", "reading", "Infer the writer's attitude from this passage."),

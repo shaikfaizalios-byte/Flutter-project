@@ -222,6 +222,11 @@ EXPLANATION_START = re.compile(
     r"(?:the\s+)?correct\b",
     re.IGNORECASE,
 )
+# Solved papers often print each answer as a numbered heading before its explanation.
+EXPLANATION_ANSWER = re.compile(
+    r"^(?:Q\.?\s*)?(\d{1,3})\s*[.)]\s*answer\s*:\s*\(?\s*([1-9a-e])\s*\)?\s*[.]?$",
+    re.IGNORECASE,
+)
 # Key entries on one line that make it an answer-key row, wherever it appears.
 KEY_ROW_MIN_ENTRIES = 3
 ANSWER_KEY_HEADING = re.compile(
@@ -616,6 +621,10 @@ def _handle_line(state: _State, line: _Line) -> None:
         state.mode = "questions"
 
     if state.mode == "explanations":
+        if answer := EXPLANATION_ANSWER.fullmatch(text):
+            state.key_entries.append((int(answer.group(1)), answer.group(2)))
+            state.explanation_target = int(answer.group(1))
+            return
         # Two-column solved papers continue the answer key between the explanations
         # ("51. (3) 52. (2) 53. (1) ..."): a row of several key entries is key, not explanation.
         pairs = _key_pairs(text)

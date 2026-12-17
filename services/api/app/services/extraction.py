@@ -7,6 +7,7 @@ review. Nothing is ever invented or "corrected".
 """
 
 import logging
+import re
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
@@ -33,6 +34,77 @@ from app.services.page_layout import text_runs
 COLUMN_GAP = 0.04
 
 logger = logging.getLogger("app.extraction")
+
+
+def _recover_math_line(source: str, reading: str) -> str | None:
+    """Accept OCR operators only when every other character agrees with the PDF line."""
+    if "\ufffd" not in source:
+        return None
+    compact = "".join(reading.split())
+    compact = re.sub(r"(?<=\d)[xX](?=\d)", "\u00d7", compact)
+    pattern = "".join(
+        r"([+\-\u2212\u00d7\u00f7*/=<>])" if char == "\ufffd" else re.escape(char)
+        for char in source
+        if not char.isspace()
+    )
+    match = re.fullmatch(pattern, compact)
+    if match is None:
+        return None
+    symbols = iter(match.groups())
+    return "".join(next(symbols) if ch == "\ufffd" else ch for ch in source)
+
+
+def _recover_math_symbols(
+    page: pdfium.PdfPage,
+    text: str,
+    runs: list[LayoutLine],
+    width: float,
+    height: float,
+    language: str,
+    ocr: OcrEngine,
+    settings: Settings,
+) -> str:
+    """Read a few damaged equation lines while preserving every other extracted character."""
+    if page.get_rotation() != 0 or page.get_bbox()[:2] != (0, 0):
+        return text
+    candidates = [r for r in runs if "\ufffd" in r.text and re.search(r"\d", r.text)]
+    if not candidates or len(candidates) > 12:
+        return text
+    bitmap = page.render(scale=2)
+    image = bitmap.to_pil()
+    try:
+        for line in candidates:
+            source = line.text.strip()
+            if not source or text.count(source) != 1:
+                continue
+            b = line.box
+            crop_box = (
+                max(0, int(b.left / width * image.width) - 12),
+                max(0, int((height - b.top) / height * image.height) - 12),
+                min(image.width, int(b.right / width * image.width) + 12),
+                min(image.height, int((height - b.bottom) / height * image.height) + 12),
+            )
+            if crop_box[0] >= crop_box[2] or crop_box[1] >= crop_box[3]:
+                continue
+            with image.crop(crop_box) as crop:
+                try:
+                    reading = ocr.recognize(
+                        crop,
+                        languages=ocr_languages(language),
+                        timeout_seconds=settings.ocr_page_timeout_seconds,
+                        region=True,
+                    )
+                except (OcrUnavailableError, OcrFailedError):
+                    continue
+            if reading.mean_confidence is None or reading.mean_confidence < 65:
+                continue
+            recovered = _recover_math_line(source, reading.text)
+            if recovered:
+                text = text.replace(source, recovered, 1)
+    finally:
+        image.close()
+        bitmap.close()
+    return text
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,6 +211,14 @@ def _read_page(
     )
     if verdict.acceptable:
         flags: tuple[str, ...] = (ReviewReason.TWO_COLUMNS,) if columns else ()
+        if "\ufffd" in layer_text:
+            flags += (ReviewReason.REPLACEMENT_CHARACTERS,)
+            try:
+                layer_text = _recover_math_symbols(
+                    page, layer_text, runs, width, height, language, ocr, settings
+                )
+            except (pdfium.PdfiumError, OSError, ValueError):
+                logger.warning("Could not read damaged symbols on page %d", page_number)
         regions = (
             _regions(runs, width, height, height)
             if page.get_rotation() == 0 and page.get_bbox()[:2] == (0, 0)

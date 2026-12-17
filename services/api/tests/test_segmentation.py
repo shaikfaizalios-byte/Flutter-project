@@ -1046,3 +1046,27 @@ def test_answer_key_accepts_the_hindi_answer_label() -> None:
 
     assert by_number(result, 21).answer_position == 3
     assert by_number(result, 22).answer_position == 1
+
+
+def test_numbered_answers_between_explanations_are_matched_by_question_number() -> None:
+    from app.domain.segmentation import PageText, segment
+
+    text = "\n".join(
+        [
+            "1. What is the colour of a clear sky?",
+            "a. blue",
+            "b. red",
+            "2. Which animal is known to bark?",
+            "a. cat",
+            "b. dog",
+            "Answers",
+            "1. Answer: a",
+            "Explanation:",
+            "The sky appears blue.",
+            "2. Answer: b",
+            "Explanation:",
+            "A dog barks.",
+        ]
+    )
+    result = segment([PageText(1, text)], expected_options=2)
+    assert [q.answer_position for q in result.questions] == [1, 2]

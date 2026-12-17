@@ -46,6 +46,9 @@ _TASK_WORDS = re.compile(
 _CHANGE = re.compile(
     r"\b(?:ris(?:es|e)|falls?|increas(?:e|es|ed)|decreas(?:e|es|ed)|drops?|grows?)\b"
 )
+_INTERCHANGE = re.compile(r"\b(?:interchang\w*|swap\w*|exchang\w*)\b", re.IGNORECASE)
+_SIGN = re.compile(r"\b(?:signs?|symbols?|operators?)\b", re.IGNORECASE)
+_NUMBER_WORD = re.compile(r"\b(?:numbers?|digits?)\b", re.IGNORECASE)
 _PERCENT = re.compile(r"\d+(?:\.\d+)?\s*(?:%|per\s*cent|प्रतिशत)")
 _REQUESTED_QUANTITY = re.compile(
     r"\b(?:find|calculate|compute|determine|estimate|what is)\s+(?:the\s+)?"
@@ -181,6 +184,12 @@ def similar_groups(
             target.append((index, value, math.sqrt(sum(c * c for c in value.values()))))
 
     methods = [method_hint(item.stem) for item in items]
+    interchange = [
+        (bool(_SIGN.search(item.stem)), bool(_NUMBER_WORD.search(item.stem)))
+        if _INTERCHANGE.search(item.stem)
+        else None
+        for item in items
+    ]
     tasks = [set(_TASK_WORDS.findall(item.stem.casefold())) for item in items]
     # The same quantity can be given in one problem and requested in another.
     # Anchor this signal to the command, rather than tagging every noun in the problem.
@@ -204,6 +213,7 @@ def similar_groups(
             return False
         if (
             tasks[i] != tasks[j]
+            or interchange[i] != interchange[j]
             or (requested[i] and requested[j] and requested[i] != requested[j])
             or units[i] != units[j]
             or operators[i] != operators[j]

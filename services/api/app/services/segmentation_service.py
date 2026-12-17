@@ -113,7 +113,13 @@ class SegmentationService:
             return
         analyses, layout_issue = _analyse(pdf_path, pages)
         figure_text = {
-            a.layout.number: normalize_text(a.text()) for a in analyses if a.figure_lines
+            a.layout.number: normalize_text(a.text())
+            for a in analyses
+            if a.figure_lines
+            and not any(
+                p.page_number == a.layout.number and "replacement_characters" in p.review_reasons
+                for p in pages
+            )
         }
         exam_topics = (
             active_topics(self._session, document.owner_id, document.exam_code)
