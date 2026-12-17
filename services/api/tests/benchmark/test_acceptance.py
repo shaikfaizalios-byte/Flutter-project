@@ -5,7 +5,9 @@ extraction. Fixture measurements are recorded in docs/global/phase-12-plan.md.
 """
 
 import uuid
+from typing import Any, cast
 
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
@@ -35,16 +37,16 @@ def upload_exam(
     return uuid.UUID(response.json()["id"])
 
 
-def questions_of(client: TestClient, document_id: uuid.UUID) -> list[dict]:
+def questions_of(client: TestClient, document_id: uuid.UUID) -> list[dict[str, Any]]:
     response = client.get("/api/v1/questions", params={"document_id": str(document_id)})
     assert response.status_code == 200, response.text
-    return response.json()["items"]
+    return cast(list[dict[str, Any]], response.json()["items"])
 
 
-def repeats(client: TestClient, exam_code: str) -> dict:
+def repeats(client: TestClient, exam_code: str) -> dict[str, Any]:
     response = client.get("/api/v1/insights/repeats", params={"exam": exam_code})
     assert response.status_code == 200, response.text
-    return response.json()
+    return cast(dict[str, Any], response.json())
 
 
 # --- A1: custom exam end to end --------------------------------------------------------------
@@ -210,7 +212,7 @@ def test_a_learner_uploads_without_choosing_an_exam(
     assert (
         db_client.get(f"{URL}/{document_id}/pages/1/image").headers["content-type"] == "image/png"
     )
-    db_client.app.state.ocr_engine = FakeOcrEngine(text="The slope is m")
+    cast(FastAPI, db_client.app).state.ocr_engine = FakeOcrEngine(text="The slope is m")
     region = db_client.post(f"{URL}/{document_id}/pages/1/ocr", json={"box": [0.1, 0.1, 0.9, 0.3]})
     assert region.json()["text"] == "The slope is m", region.text
     assert db_client.get(f"{URL}/{document_id}/pages").json()["items"] == pages

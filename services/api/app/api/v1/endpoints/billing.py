@@ -416,8 +416,10 @@ async def razorpay_callback(
     # treating the form as proof of payment. Success callbacks must be authenticated.
     if "error[metadata]" in values and not signature:
         return back(order_id)
-    if not payment_id or not signature or not service.signature_valid(
-        rz_order, payment_id, signature
+    if (
+        not payment_id
+        or not signature
+        or not service.signature_valid(rz_order, payment_id, signature)
     ):
         raise HTTPException(status_code=400, detail="Invalid Razorpay payment signature.")
     try:

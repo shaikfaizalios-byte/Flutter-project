@@ -21,6 +21,7 @@ def _hindi() -> str:
         pdfmetrics.registerFont(TTFont(_HINDI_FONT_NAME, str(HINDI_FONT)))
     return _HINDI_FONT_NAME
 
+
 SAMPLE_QUESTION = [
     "Q.1 What is 20% of 150?",
     "(1) 20   (2) 30   (3) 40   (4) 50",
@@ -349,8 +350,9 @@ def section_restart_numbering_pdf() -> bytes:
 def math_heavy_scan_pdf() -> bytes:
     """A scanned page whose stem names a value that is a drawn formula (no readable text for it).
     The benchmark's fake OCR returns the text, including Mathematical Alphanumeric symbols."""
-    return image_pdf([text_image(["Q.1 Find the value of the expression below.",
-                                 "(1) 4 (2) 6 (3) 8 (4) 10"])])
+    return image_pdf(
+        [text_image(["Q.1 Find the value of the expression below.", "(1) 4 (2) 6 (3) 8 (4) 10"])]
+    )
 
 
 def descriptive_paper_pdf() -> bytes:

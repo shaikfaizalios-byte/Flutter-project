@@ -1,6 +1,7 @@
 import io
 import json
 import urllib.error
+from email.message import Message
 from typing import Any
 
 import pytest
@@ -74,7 +75,7 @@ def test_gemini_maps_http_failures(
     monkeypatch: Any, code: int, reason: str, retryable: bool
 ) -> None:
     def fail(request: Any, *, timeout: float) -> None:
-        raise urllib.error.HTTPError(request.full_url, code, "failure", {}, None)
+        raise urllib.error.HTTPError(request.full_url, code, "failure", Message(), None)
 
     monkeypatch.setattr("urllib.request.urlopen", fail)
     monkeypatch.setattr("app.integrations.ai.time.sleep", lambda _: None)
@@ -87,12 +88,12 @@ def test_gemini_maps_http_failures(
 
 def test_gemini_retries_transient_errors_before_success(monkeypatch: Any) -> None:
     calls = []
-    delays = []
+    delays: list[float] = []
 
     def send(request: Any, *, timeout: float) -> io.BytesIO:
         calls.append(timeout)
         if len(calls) < 3:
-            raise urllib.error.HTTPError(request.full_url, 503, "unavailable", {}, None)
+            raise urllib.error.HTTPError(request.full_url, 503, "unavailable", Message(), None)
         return io.BytesIO(
             b'{"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"{}"}]}}]}'
         )
@@ -112,7 +113,7 @@ def test_gemini_does_not_retry_authentication_failure(monkeypatch: Any) -> None:
 
     def fail(request: Any, *, timeout: float) -> None:
         calls.append(timeout)
-        raise urllib.error.HTTPError(request.full_url, 401, "unauthorized", {}, None)
+        raise urllib.error.HTTPError(request.full_url, 401, "unauthorized", Message(), None)
 
     monkeypatch.setattr("urllib.request.urlopen", fail)
     with pytest.raises(AIProviderError):
@@ -135,7 +136,7 @@ def test_gemini_does_not_retry_authentication_failure(monkeypatch: Any) -> None:
     ],
 )
 def test_gemini_handles_incomplete_or_invalid_output(
-    monkeypatch: Any, reply: dict, reason: str
+    monkeypatch: Any, reply: dict[str, Any], reason: str
 ) -> None:
     monkeypatch.setattr(
         "urllib.request.urlopen", lambda request, timeout: io.BytesIO(json.dumps(reply).encode())

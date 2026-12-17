@@ -1,6 +1,7 @@
 """Two-column detection on OCR (scanned) pages: word boxes from Tesseract feed the same
 layout rule as text-layer pages, so question order is flagged, never reordered."""
 
+from collections.abc import Sequence
 from pathlib import Path
 
 from app.core.config import Settings
@@ -11,8 +12,11 @@ from tests.fakes import FakeOcrEngine
 from tests.pdf_factory import image_pdf, text_image
 
 
-def columns(lines: list[tuple[float, float]]) -> tuple[LayoutLine, ...]:
-    return tuple(LayoutLine(f"Column text {i}", Box(left, 0, right, 10)) for i, (left, right) in enumerate(lines))
+def columns(lines: Sequence[tuple[float, float]]) -> tuple[LayoutLine, ...]:
+    return tuple(
+        LayoutLine(f"Column text {i}", Box(left, 0, right, 10))
+        for i, (left, right) in enumerate(lines)
+    )
 
 
 def test_a_two_column_scanned_page_is_flagged(tmp_path: Path) -> None:

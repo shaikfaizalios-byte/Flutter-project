@@ -8646,6 +8646,15 @@
             ],
             "title": "Active Until"
           },
+          "ai_allowance_period": {
+            "default": "month",
+            "enum": [
+              "month",
+              "purchase"
+            ],
+            "title": "Ai Allowance Period",
+            "type": "string"
+          },
           "ai_monthly_allowance": {
             "title": "Ai Monthly Allowance",
             "type": "integer"

@@ -533,9 +533,7 @@ def test_paper_patterns_are_suggested_from_each_topics_own_list(
     chosen = candidates[0]
     with_pattern = make_question(db_session, document, topic=topic)
     invented = make_question(db_session, document, topic=topic)
-    rejected = make_question(
-        db_session, document, topic=topic, status=VerificationStatus.REJECTED
-    )
+    rejected = make_question(db_session, document, topic=topic, status=VerificationStatus.REJECTED)
     db_session.flush()
     ai.responses.append(
         {
@@ -577,8 +575,10 @@ def test_on_demand_solutions_are_labelled_and_never_stored(
 ) -> None:
     question = make_question(db_session, document, stem="What is 20% of 150?")
     ai.responses.append(
-        {"solution": "Step 1: take 20% of 150. Step 2: 150 × 20 / 100 = 30. Answer: (2) 30.",
-         "confident": True}
+        {
+            "solution": "Step 1: take 20% of 150. Step 2: 150 × 20 / 100 = 30. Answer: (2) 30.",
+            "confident": True,
+        }
     )
 
     response = api.post(f"/api/v1/ai/questions/{question.id}/solution", json={"style": "standard"})
