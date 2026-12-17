@@ -189,6 +189,30 @@ abstract class AppLocalizations {
   /// **'Study'**
   String get studyTitle;
 
+  /// No description provided for @findPdfText.
+  ///
+  /// In en, this message translates to:
+  /// **'Find text in PDF'**
+  String get findPdfText;
+
+  /// No description provided for @currentFieldText.
+  ///
+  /// In en, this message translates to:
+  /// **'Current text'**
+  String get currentFieldText;
+
+  /// No description provided for @useRegionText.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this reading'**
+  String get useRegionText;
+
+  /// No description provided for @noPdfPageMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'No pages contain this text.'**
+  String get noPdfPageMatches;
+
   /// No description provided for @conceptsSearchHint.
   ///
   /// In en, this message translates to:
@@ -266,6 +290,66 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Exam'**
   String get fieldExam;
+
+  /// No description provided for @studyPdf.
+  ///
+  /// In en, this message translates to:
+  /// **'Study a PDF'**
+  String get studyPdf;
+
+  /// No description provided for @recallPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'What do you want to remember?'**
+  String get recallPrompt;
+
+  /// No description provided for @prepareExam.
+  ///
+  /// In en, this message translates to:
+  /// **'Prepare for an exam'**
+  String get prepareExam;
+
+  /// No description provided for @personalTimer.
+  ///
+  /// In en, this message translates to:
+  /// **'Your practice time limit'**
+  String get personalTimer;
+
+  /// No description provided for @noTimeLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Untimed'**
+  String get noTimeLimit;
+
+  /// No description provided for @personalMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} minutes'**
+  String personalMinutes(int count);
+
+  /// No description provided for @readStudyText.
+  ///
+  /// In en, this message translates to:
+  /// **'Read extracted text'**
+  String get readStudyText;
+
+  /// No description provided for @studyCollection.
+  ///
+  /// In en, this message translates to:
+  /// **'Course or collection'**
+  String get studyCollection;
+
+  /// No description provided for @figuresFromSourceText.
+  ///
+  /// In en, this message translates to:
+  /// **'Locate a passage on this page'**
+  String get figuresFromSourceText;
+
+  /// No description provided for @inspectPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Check this text against the original page above.'**
+  String get inspectPage;
 
   /// No description provided for @fieldTitle.
   ///
@@ -4002,14 +4086,80 @@ abstract class AppLocalizations {
   /// No description provided for @repeatsSimilarTitle.
   ///
   /// In en, this message translates to:
-  /// **'Worded alike in different papers'**
+  /// **'Possible repeats across papers'**
   String get repeatsSimilarTitle;
 
   /// No description provided for @repeatsSimilarNote.
   ///
   /// In en, this message translates to:
-  /// **'Found by comparing wording, with numbers ignored. A hint, not a reviewed classification: check before relying on it.'**
+  /// **'Compare the examples and their sources. Only reviewed classifications count toward your topic and pattern totals.'**
   String get repeatsSimilarNote;
+
+  /// No description provided for @repeatSameStem.
+  ///
+  /// In en, this message translates to:
+  /// **'The printed question text matches.'**
+  String get repeatSameStem;
+
+  /// No description provided for @repeatPercent.
+  ///
+  /// In en, this message translates to:
+  /// **'Possible shared method · multiply the two percentage change factors.'**
+  String get repeatPercent;
+
+  /// No description provided for @repeatStance.
+  ///
+  /// In en, this message translates to:
+  /// **'Possible shared method · use passage evidence to infer the author’s position.'**
+  String get repeatStance;
+
+  /// No description provided for @repeatWording.
+  ///
+  /// In en, this message translates to:
+  /// **'Similar wording after allowing for names, numbers, and OCR errors.'**
+  String get repeatWording;
+
+  /// No description provided for @tryFreshVariant.
+  ///
+  /// In en, this message translates to:
+  /// **'Practise an unseen example'**
+  String get tryFreshVariant;
+
+  /// No description provided for @compareMethods.
+  ///
+  /// In en, this message translates to:
+  /// **'Do these use the same method?'**
+  String get compareMethods;
+
+  /// No description provided for @methodConfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Same method'**
+  String get methodConfirmed;
+
+  /// No description provided for @differentMethod.
+  ///
+  /// In en, this message translates to:
+  /// **'Different methods'**
+  String get differentMethod;
+
+  /// No description provided for @regionOcr.
+  ///
+  /// In en, this message translates to:
+  /// **'Read a region with OCR'**
+  String get regionOcr;
+
+  /// No description provided for @regionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag around the text to read.'**
+  String get regionHint;
+
+  /// No description provided for @ocrUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The OCR engine or language pack is unavailable. Read the original page or use a PDF with selectable text.'**
+  String get ocrUnavailable;
 
   /// No description provided for @repeatsBasis.
   ///

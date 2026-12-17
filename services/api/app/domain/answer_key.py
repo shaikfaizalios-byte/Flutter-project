@@ -6,8 +6,8 @@ each section can't be matched by number, so nothing is applied then.
 """
 
 import uuid
-from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections import defaultdict
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from app.domain.segmentation import option_position
@@ -19,6 +19,7 @@ class KeyQuestion:
     number: int
     answer_position: int | None
     option_count: int
+    section: str | None = None
 
 
 @dataclass(slots=True)
@@ -30,23 +31,32 @@ class KeyPlan:
     ambiguous: bool = False  # numbers repeat in the paper: nothing could be matched
 
 
-def plan_key(questions: Sequence[KeyQuestion], entries: Iterable[tuple[int, str]]) -> KeyPlan:
+def plan_key(
+    questions: Sequence[KeyQuestion],
+    entries: Iterable[tuple[int, str]],
+    scoped: Mapping[str, list[tuple[int, str]]] | None = None,
+) -> KeyPlan:
     plan = KeyPlan()
-    key: dict[int, set[int]] = defaultdict(set)
-    for number, label in entries:
-        key[number].add(option_position(label))
-    if not key:
-        return plan
-    counts = Counter(q.number for q in questions)
-    if any(count > 1 for count in counts.values()):
-        plan.ambiguous = True
-        return plan
-    by_number = {q.number: q for q in questions}
-    plan.unmatched = sorted(n for n in key if n not in by_number)
-    for number, positions in key.items():
-        question = by_number.get(number)
-        if question is None:
+    matched: dict[KeyQuestion, set[int]] = defaultdict(set)
+    unmatched: set[int] = set()
+    key_groups = [(None, list(entries)), *(scoped or {}).items()]
+    for section, pairs in key_groups:
+        if not pairs:
             continue
+        targets = [
+            q for q in questions if section is None or (q.section or "").casefold() == section
+        ]
+        by_number = {q.number: q for q in targets}
+        if len(by_number) != len(targets):
+            plan.ambiguous = True
+            continue
+        for number, label in pairs:
+            if number in by_number:
+                matched[by_number[number]].add(option_position(label))
+            else:
+                unmatched.add(number)
+    plan.unmatched = sorted(unmatched)
+    for question, positions in matched.items():
         if len(positions) > 1:
             plan.conflicts[question.id] = f"The key gives several answers: {sorted(positions)}"
             continue

@@ -124,8 +124,8 @@ void main() {
     await pumpPrepLoopApp(tester, db, questions: questions, insights: insights);
     await openRepeats(tester);
 
-    expect(find.text('Worded alike in different papers'), findsOneWidget);
-    expect(find.textContaining('A hint, not a reviewed classification'), findsOneWidget);
+    expect(find.text('Possible repeats across papers'), findsOneWidget);
+    expect(find.textContaining('Only reviewed classifications count'), findsOneWidget);
     expect(find.text('In 2 of 4 papers · 2019, 2021'), findsOneWidget);
     expect(find.text('chsl-2019.pdf · Q.51 · 2019'), findsOneWidget);
 

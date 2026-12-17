@@ -18,6 +18,7 @@ class PracticeCreate(BaseModel):
     topic_id: uuid.UUID | None = None
     pattern_id: uuid.UUID | None = None
     # Questions not yet reviewed are excluded unless the learner opts in (and are labelled).
+    fresh_variant_ids: list[uuid.UUID] | None = Field(default=None, min_length=1, max_length=200)
     include_unverified: bool = False
     # AI-generated questions are excluded unless the learner opts in (and are labelled).
     # Mock tests never use them.
@@ -29,13 +30,14 @@ class PracticeCreate(BaseModel):
     count: int = Field(default=10, ge=1, le=100)
     # A timed drill: the app shows a timer per question with this target (it stops nothing).
     per_question_seconds: int | None = Field(default=None, ge=5, le=600)
+    duration_minutes: int | None = Field(default=None, ge=1, le=600)
 
 
 class OfflineQuestion(BaseModel):
     """A practice question saved on the device, with its answer, for practising offline."""
 
     id: uuid.UUID
-    exam_code: str
+    exam_code: str | None
     section: str | None
     subject: str | None
     topic_id: uuid.UUID | None

@@ -142,9 +142,7 @@ AI_READ_HINT_CODES = frozenset(
 )
 
 
-def suggest_ai_read(
-    questions: Sequence[ParsedQuestion], document_issues: Sequence[Issue]
-) -> bool:
+def suggest_ai_read(questions: Sequence[ParsedQuestion], document_issues: Sequence[Issue]) -> bool:
     """Whether the paper is a candidate for "Read with AI" (a hint only, never automatic)."""
     if any(issue.code == IssueCode.NO_QUESTIONS_FOUND for issue in document_issues):
         return True
@@ -418,6 +416,12 @@ class _State:
     passages: list[ParsedPassage] = field(default_factory=list)
     sections: list[str] = field(default_factory=list)
     key_entries: list[tuple[int, str]] = field(default_factory=list)
+    section_keys: dict[str, list[tuple[int, str]]] = field(
+        default_factory=lambda: defaultdict(list)
+    )
+    key_section: str | None = None
+    booklet: str | None = None
+    skip_booklet: bool = False
     # An answer-key table being read: numbers waiting for their answers (in order).
     key_numbers: list[int] = field(default_factory=list)
     key_answers: list[str] = field(default_factory=list)
@@ -489,10 +493,12 @@ def segment(
     *,
     expected_options: int | None,
     extra_headings: Sequence[str] = (),
+    booklet: str | None = None,
 ) -> SegmentationResult:
     lines = _lines(pages)
     state = _State(
         expected_options=expected_options or OPTION_LIMIT,
+        booklet=booklet.strip().casefold() if booklet else None,
         extra_headings=frozenset(h.strip().casefold() for h in extra_headings if h.strip()),
         strong_numbering=uses_strong_numbering([line.text for line in lines]),
     )
@@ -514,14 +520,33 @@ def segment(
     document_issues: list[Issue] = [
         Issue(IssueCode.ANSWER_KEY_UNMATCHED, detail[:500]) for detail in state.key_issues
     ]
-    _attach_answer_key(
-        state.questions, state.key_entries, state.restarted_numbering, document_issues
-    )
+    _attach_answer_key(state.questions, state.key_entries, document_issues)
+    for section, entries in state.section_keys.items():
+        _attach_answer_key(
+            [q for q in state.questions if (q.section or "").casefold() == section],
+            entries,
+            document_issues,
+        )
     _attach_explanations(state.questions, state.explanations, state.restarted_numbering)
     _validate(state.questions, pages, expected_options, document_issues)
     return SegmentationResult(
         state.questions, state.passages, document_issues, state.sections, state.strong_numbering
     )
+
+
+_BOOKLET_KEY = re.compile(r"^(?:set|booklet)(?:\s+(?:code|series))?\s*[:#-]?\s*([\w-]+)$", re.I)
+
+
+def _booklet_heading(state: _State, text: str) -> bool:
+    match = _BOOKLET_KEY.fullmatch(text)
+    if match is None:
+        return False
+    _flush_key_table(state)
+    state.key_section = None
+    state.skip_booklet = state.booklet != match[1].casefold()
+    if state.skip_booklet:
+        state.key_issues.append(f"Key for {text} was set aside. Check the paper's booklet code.")
+    return True
 
 
 def _handle_line(state: _State, line: _Line) -> None:
@@ -533,6 +558,14 @@ def _handle_line(state: _State, line: _Line) -> None:
         state.passage = None
         state.mode = "answer_key"
         rest = ANSWER_KEY_HEADING.sub("", text).strip(" :.-")
+        _flush_key_table(state)
+        state.key_section = None
+        state.skip_booklet = False
+        if _booklet_heading(state, rest):
+            return
+        if named := section_heading(rest, state.extra_headings):
+            state.key_section = named.casefold()
+            return
         pairs = _key_pairs(rest)
         if pairs:
             state.key_entries.extend(pairs)
@@ -560,9 +593,19 @@ def _handle_line(state: _State, line: _Line) -> None:
         _flush_key_table(state)
         state.mode = "explanations"
     if state.mode == "answer_key":
+        if _booklet_heading(state, text):
+            return
+        named = section_heading(text, state.extra_headings)
+        if named and named.casefold() in {s.casefold() for s in state.sections}:
+            _flush_key_table(state)
+            state.key_section = named.casefold()
+            state.section = named
+            return
+        if state.skip_booklet and (_key_pairs(text) or not strong_start(text)):
+            return
         pairs = _key_pairs(text)
         if pairs:
-            state.key_entries.extend(pairs)
+            _key_destination(state).extend(pairs)
             return
         if _key_table_line(state, text):
             return
@@ -835,7 +878,9 @@ def _start_question(state: _State, number: int, rest: str, page: int) -> None:
         if passage.stated_count is None:
             state.passage = None
         passage_flag = "no question range stated: check which questions this passage belongs to"
-    elif passage is not None and passage.last_question is not None and number > passage.last_question:
+    elif (
+        passage is not None and passage.last_question is not None and number > passage.last_question
+    ):
         # The directions name fewer questions than the passage says it has: the next questions,
         # up to that count, stay with it and are flagged for a person to check.
         if (
@@ -1053,8 +1098,16 @@ def _spaced_pairs(state: _State, cells: list[str]) -> bool:
         if not (n and a and a.group(1).isalpha()):
             return False
         pairs.append((int(n.group(1)), a.group(1)))
-    state.key_entries.extend(pairs)
+    _key_destination(state).extend(pairs)
     return True
+
+
+def _key_destination(state: _State) -> list[tuple[int, str]]:
+    return (
+        state.section_keys[state.key_section]
+        if state.key_section is not None
+        else state.key_entries
+    )
 
 
 def _consecutive(values: list[int]) -> bool:
@@ -1066,7 +1119,7 @@ def _flush_key_table(state: _State) -> None:
     left out (answers are never shifted onto the wrong questions)."""
     numbers, answers = state.key_numbers, state.key_answers
     if numbers and len(numbers) == len(answers):
-        state.key_entries.extend(zip(numbers, answers, strict=True))
+        _key_destination(state).extend(zip(numbers, answers, strict=True))
     elif numbers:
         state.key_issues.append(
             f"Answer-key table: {len(numbers)} question numbers ({numbers[0]}-{numbers[-1]}) "
@@ -1079,39 +1132,52 @@ def _flush_key_table(state: _State) -> None:
 class AnswerKeyRead:
     entries: list[tuple[int, str]]
     problems: list[str]
+    scoped: dict[str, list[tuple[int, str]]] = field(default_factory=dict)
 
 
-def read_answer_key(pages: Sequence[str]) -> AnswerKeyRead:
+def read_answer_key(pages: Sequence[str], *, booklet: str | None = None) -> AnswerKeyRead:
     """The key of a file that holds only a key, read by the rules of a key inside a paper."""
-    state = _State(expected_options=0, strong_numbering=False)
+    state = _State(
+        expected_options=0,
+        strong_numbering=False,
+        booklet=booklet.strip().casefold() if booklet else None,
+    )
     for page in pages:
         for raw in page.splitlines():
             text = raw.strip()
             if not text:
                 continue
             if len(text) <= 60 and ANSWER_KEY_HEADING.match(text):
+                _flush_key_table(state)
+                state.key_section = None
+                state.skip_booklet = False
                 text = ANSWER_KEY_HEADING.sub("", text).strip(" :.-")
                 if not text:
                     continue
+            if _booklet_heading(state, text) or state.skip_booklet:
+                continue
+            if name := section_heading(text):
+                _flush_key_table(state)
+                state.key_section = name.casefold()
+                continue
             pairs = _key_pairs(text)
             if pairs:
-                state.key_entries.extend(pairs)
+                _key_destination(state).extend(pairs)
             else:
                 _key_table_line(state, text)
     _flush_key_table(state)
-    return AnswerKeyRead(state.key_entries, state.key_issues)
+    return AnswerKeyRead(state.key_entries, state.key_issues, dict(state.section_keys))
 
 
 def _attach_answer_key(
     questions: list[ParsedQuestion],
     entries: list[tuple[int, str]],
-    restarted_numbering: bool,
     document_issues: list[Issue],
 ) -> None:
     if not entries:
         return
     numbers = Counter(q.number for q in questions)
-    if restarted_numbering and any(count > 1 for count in numbers.values()):
+    if any(count > 1 for count in numbers.values()):
         document_issues.append(
             Issue(
                 IssueCode.ANSWER_KEY_AMBIGUOUS,
@@ -1131,7 +1197,9 @@ def _attach_answer_key(
         )
     for number, positions in key.items():
         question = by_number.get(number)
-        if question is None:
+        if question is None or any(
+            i.code == IssueCode.CONFLICTING_ANSWERS for i in question.issues
+        ):
             continue
         if len(positions) > 1 or (
             question.answer_position is not None and question.answer_position not in positions

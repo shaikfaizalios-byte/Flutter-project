@@ -9,6 +9,8 @@ import '../domain/repeats.dart';
 
 /// Server-computed repetition reports. Throws `AppFailure`s.
 abstract interface class InsightsRepository {
+  Future<void> reviewPair(String first, String second, bool sameMethod);
+
   /// Over the learner's own papers.
   /// [scope]: "mine" (your papers), "shared" (the shared bank) or "all".
   Future<RepeatsReport> repeats({String? examCode, String scope = 'mine'});
@@ -37,6 +39,14 @@ class RemoteInsightsRepository implements InsightsRepository {
   const RemoteInsightsRepository(this._dio);
 
   final Dio _dio;
+
+  @override
+  Future<void> reviewPair(String first, String second, bool sameMethod) => _guard(
+    () => _dio.put<void>(
+      '/api/v1/insights/repeats/pairs/$first/$second',
+      data: {'same_method': sameMethod},
+    ),
+  );
 
   @override
   Future<RepeatsReport> repeats({String? examCode, String scope = 'mine'}) => _guard(() async {

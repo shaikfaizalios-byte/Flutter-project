@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../app/routes.dart';
 
 import '../../../app/app_features.dart';
 import '../../../app/theme/app_spacing.dart';
@@ -57,6 +60,18 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   3 => const _DailyStep(),
                   _ => const _ReminderStep(),
                 },
+                if (_step == 0) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.picture_as_pdf_outlined),
+                    label: Text(l10n.studyPdf),
+                    onPressed: () async {
+                      final router = GoRouter.of(context);
+                      await _finish();
+                      router.go(AppRoutes.documents);
+                    },
+                  ),
+                ],
               ],
             ),
           ),

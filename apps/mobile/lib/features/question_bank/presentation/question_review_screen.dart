@@ -13,6 +13,8 @@ import '../../../core/widgets/section_card.dart';
 import '../../../core/widgets/web_search_button.dart';
 import '../../ai/presentation/ai_widgets.dart';
 import '../../documents/presentation/documents_screen.dart' show uploadErrorMessage;
+import '../../documents/application/documents_providers.dart';
+import '../../documents/presentation/paper_read_screen.dart' show showSourceRegion;
 import '../application/question_bank_providers.dart';
 import '../data/questions_repository.dart';
 import '../domain/question.dart';
@@ -382,6 +384,88 @@ class _EditorState extends ConsumerState<_Editor> {
     () => ref.read(questionsRepositoryProvider).deleteFigure(_question.id, figureId),
   );
 
+  Widget? _readField(TextEditingController field, String label) {
+    final q = _question;
+    if (q.documentId == null || q.sourcePages.isEmpty) return null;
+    final l10n = AppLocalizations.of(context);
+    return IconButton(
+      tooltip: l10n.regionOcr,
+      icon: const Icon(Icons.crop_free),
+      onPressed: _busy
+          ? null
+          : () async {
+              final region = await Navigator.of(context).push<FigureRegion>(
+                MaterialPageRoute(
+                  builder: (_) => MarkFigureScreen(
+                    documentId: q.documentId!,
+                    pages: q.sourcePages,
+                    forOcr: true,
+                  ),
+                ),
+              );
+              if (region == null || !mounted) return;
+              final messenger = ScaffoldMessenger.of(context);
+              setState(() => _busy = true);
+              try {
+                final text = await ref
+                    .read(documentsRepositoryProvider)
+                    .readRegion(q.documentId!, region.page, region.box);
+                if (!mounted) return;
+                if (text.trim().isEmpty) {
+                  messenger.showSnackBar(SnackBar(content: Text(l10n.inspectPage)));
+                  return;
+                }
+                final accept = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: Text(label),
+                    content: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(l10n.currentFieldText),
+                          SelectableText(field.text),
+                          const Divider(),
+                          Text(l10n.regionOcr),
+                          SelectableText(text),
+                          TextButton(
+                            onPressed: () => showSourceRegion(ctx, q.documentId!, region.page, (
+                              text: text,
+                              box: region.box,
+                            )),
+                            child: Text(l10n.figuresFromSourceText),
+                          ),
+                        ],
+                      ),
+                    ),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l10n.cancel)),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: Text(l10n.useRegionText),
+                      ),
+                    ],
+                  ),
+                );
+                if (mounted && accept == true) field.text = text;
+              } on AppFailure catch (error) {
+                messenger.showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      error is ServerFailure && error.code == 'ocr_unavailable'
+                          ? l10n.ocrUnavailable
+                          : l10n.paperPageFailed,
+                    ),
+                  ),
+                );
+              } finally {
+                if (mounted) setState(() => _busy = false);
+              }
+            },
+    );
+  }
+
   Future<void> _changeFigures(Future<BankQuestion> Function() change) async {
     final l10n = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
@@ -426,7 +510,9 @@ class _EditorState extends ConsumerState<_Editor> {
             ),
             Chip(
               visualDensity: VisualDensity.compact,
-              label: Text(ref.watch(examNameProvider(q.examCode))),
+              label: Text(
+                q.examCode == null ? l10n.studyPdf : ref.watch(examNameProvider(q.examCode!)),
+              ),
             ),
           ],
         ),
@@ -494,7 +580,11 @@ class _EditorState extends ConsumerState<_Editor> {
         ] else
           TextField(
             controller: _stem,
-            decoration: InputDecoration(labelText: l10n.fieldStem, alignLabelWithHint: true),
+            decoration: InputDecoration(
+              labelText: l10n.fieldStem,
+              alignLabelWithHint: true,
+              suffixIcon: _readField(_stem, l10n.fieldStem),
+            ),
             minLines: 2,
             maxLines: 8,
           ),
@@ -576,7 +666,10 @@ class _EditorState extends ConsumerState<_Editor> {
                 children: [
                   TextField(
                     controller: controller,
-                    decoration: InputDecoration(labelText: l10n.fieldOption(label)),
+                    decoration: InputDecoration(
+                      labelText: l10n.fieldOption(label),
+                      suffixIcon: _readField(controller, l10n.fieldOption(label)),
+                    ),
                   ),
                   if (optionFigure(q.figures, i + 1) case final figure?)
                     QuestionFigureView(questionId: q.id, figure: figure),
@@ -738,7 +831,7 @@ class _TopicPicker extends ConsumerWidget {
     this.reason,
   });
 
-  final String examCode;
+  final String? examCode;
   final String? selectedId;
   final bool suggested;
   final bool suggestedByAi;

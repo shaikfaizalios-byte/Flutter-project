@@ -607,7 +607,7 @@ class RemoteAiRepository implements AiRepository {
     required ContentLanguage language,
     int count = 3,
   }) => _generate({
-    'exam_code': source.examCode,
+    'exam_code': ?source.examCode,
     'language': language.code,
     'count': count,
     'source_question_id': source.id,

@@ -60,6 +60,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get studyTitle => 'Study';
 
   @override
+  String get findPdfText => 'Find text in PDF';
+
+  @override
+  String get currentFieldText => 'Current text';
+
+  @override
+  String get useRegionText => 'Use this reading';
+
+  @override
+  String get noPdfPageMatches => 'No pages contain this text.';
+
+  @override
   String get conceptsSearchHint => 'Search concepts';
 
   @override
@@ -102,6 +114,38 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get fieldExam => 'Exam';
+
+  @override
+  String get studyPdf => 'Study a PDF';
+
+  @override
+  String get recallPrompt => 'What do you want to remember?';
+
+  @override
+  String get prepareExam => 'Prepare for an exam';
+
+  @override
+  String get personalTimer => 'Your practice time limit';
+
+  @override
+  String get noTimeLimit => 'Untimed';
+
+  @override
+  String personalMinutes(int count) {
+    return '$count minutes';
+  }
+
+  @override
+  String get readStudyText => 'Read extracted text';
+
+  @override
+  String get studyCollection => 'Course or collection';
+
+  @override
+  String get figuresFromSourceText => 'Locate a passage on this page';
+
+  @override
+  String get inspectPage => 'Check this text against the original page above.';
 
   @override
   String get fieldTitle => 'Title';
@@ -2449,11 +2493,47 @@ class AppLocalizationsEn extends AppLocalizations {
       'Topics are only suggestions so far. Open a paper and accept its suggestions (or approve questions) to count them here.';
 
   @override
-  String get repeatsSimilarTitle => 'Worded alike in different papers';
+  String get repeatsSimilarTitle => 'Possible repeats across papers';
 
   @override
   String get repeatsSimilarNote =>
-      'Found by comparing wording, with numbers ignored. A hint, not a reviewed classification: check before relying on it.';
+      'Compare the examples and their sources. Only reviewed classifications count toward your topic and pattern totals.';
+
+  @override
+  String get repeatSameStem => 'The printed question text matches.';
+
+  @override
+  String get repeatPercent =>
+      'Possible shared method · multiply the two percentage change factors.';
+
+  @override
+  String get repeatStance =>
+      'Possible shared method · use passage evidence to infer the author’s position.';
+
+  @override
+  String get repeatWording => 'Similar wording after allowing for names, numbers, and OCR errors.';
+
+  @override
+  String get tryFreshVariant => 'Practise an unseen example';
+
+  @override
+  String get compareMethods => 'Do these use the same method?';
+
+  @override
+  String get methodConfirmed => 'Same method';
+
+  @override
+  String get differentMethod => 'Different methods';
+
+  @override
+  String get regionOcr => 'Read a region with OCR';
+
+  @override
+  String get regionHint => 'Drag around the text to read.';
+
+  @override
+  String get ocrUnavailable =>
+      'The OCR engine or language pack is unavailable. Read the original page or use a PDF with selectable text.';
 
   @override
   String repeatsBasis(int count) {

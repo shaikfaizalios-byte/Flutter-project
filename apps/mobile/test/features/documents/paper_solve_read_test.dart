@@ -110,6 +110,14 @@ void main() {
     expect(find.text('Read: $paperName'), findsOneWidget);
     expect(find.text('Page 1 of 2'), findsOneWidget);
     expect(repo.pageRequests, contains(('doc1', 1)));
+    await tester.tap(find.byTooltip('Find text in PDF'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), 'slope');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(repo.pageSearches, [('doc1', 'slope')]);
+    expect(find.text('Page 2 of 2'), findsOneWidget);
+    expect(find.text('Page 1 of 2'), findsNothing);
   });
 
   testAppWidgets('solving marks options, typed answers and written answers', (tester, db) async {

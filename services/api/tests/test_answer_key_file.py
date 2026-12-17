@@ -74,6 +74,21 @@ def test_an_empty_key_does_nothing() -> None:
     assert not plan.apply and not plan.ambiguous
 
 
+def test_separate_key_respects_section_and_booklet_and_reports_conflicts() -> None:
+    from app.domain.segmentation import read_answer_key
+
+    a = KeyQuestion(uuid.uuid4(), 1, None, 2, "Section A")
+    b = KeyQuestion(uuid.uuid4(), 1, None, 2, "Section B")
+    read = read_answer_key(
+        ["Answer Key: Set X\n1-(1)\nAnswer Key: Set Y\nSection A\n1-(2)\nSection B\n1-(1)"],
+        booklet="Y",
+    )
+    assert not read.entries and read.problems
+    assert plan_key([a, b], read.entries, read.scoped).apply == {a.id: 2, b.id: 1}
+    conflict = plan_key([a], [(1, "1")], {"section a": [(1, "2")]})
+    assert conflict.apply == {} and a.id in conflict.conflicts
+
+
 _numbers = iter(range(1, 100_000))
 
 

@@ -92,6 +92,7 @@ class DocumentProcessor:
                         method=result.method,
                         text=result.text,
                         char_count=len(result.text),
+                        regions=result.regions,
                         ocr_confidence=result.ocr_confidence,
                         needs_review=result.needs_review,
                         review_reasons=list(result.review_reasons),

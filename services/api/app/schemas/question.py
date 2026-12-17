@@ -253,7 +253,7 @@ class PaperAnswerRead(BaseModel):
 class QuestionRead(BaseModel):
     id: uuid.UUID
     origin: Literal["source", "ai", "library"]
-    exam_code: str
+    exam_code: str | None
     section: str | None
     subject: str | None
     topic: TopicRead | None

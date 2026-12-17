@@ -71,6 +71,8 @@ class _Row:
     text: str  # the reading of a question printed as a picture, for staff and the AI only
     stem: str
     pictured: bool
+    answer_format: str
+    passage_based: bool
     topic_id: uuid.UUID | None
     confirmed: bool
     pattern_confirmed: bool
@@ -112,6 +114,8 @@ def _rows(session: Session, owner_id: uuid.UUID | None, exam_code: str, scope: S
                 text=question.transcript or question.stem,
                 stem=question.stem,
                 pictured=question.image_dependent,
+                answer_format=question.format,
+                passage_based=question.passage_id is not None,
                 topic_id=question.topic_id,
                 confirmed=question.topic_id is not None
                 and question.topic_status == TopicStatus.CONFIRMED,
@@ -382,13 +386,21 @@ def propose_models(session: Session, exam_code: str) -> int:
         .all()
     )
     made = 0
-    items = [StemItem(r.id, r.count.unit, r.topic_id, r.text) for r in rows]
+    items = [
+        StemItem(r.id, r.count.unit, r.topic_id, r.text, r.answer_format, r.passage_based)
+        for r in rows
+    ]
     for ids in similar_groups(items):
         group = [by_id[i] for i in ids]  # type: ignore[index]
         shifts = len({m.count.unit for m in group})
         topic_id = group[0].topic_id
         signature = _signature(m.id for m in group)
-        if shifts < MIN_PAPERS_TO_NAME or topic_id is None or (topic_id, signature) in decided:
+        if (
+            shifts < MIN_PAPERS_TO_NAME
+            or topic_id is None
+            or (topic_id, signature) in decided
+            or any(m.topic_id != topic_id for m in group)
+        ):
             continue
         session.add(
             ModelProposal(

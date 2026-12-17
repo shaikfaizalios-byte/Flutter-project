@@ -11,6 +11,7 @@ import '../../../core/localization/generated/app_localizations.dart';
 import '../../../core/widgets/empty_state.dart';
 import '../../../core/widgets/section_card.dart';
 import '../../practice/application/practice_providers.dart';
+import '../../question_bank/application/question_bank_providers.dart' show questionProvider;
 import '../../practice/domain/practice_models.dart';
 import '../../practice/presentation/practice_hub_screen.dart' show startAndOpen;
 import '../data/insights_repository.dart';
@@ -335,7 +336,8 @@ class _RepeatsScreenState extends ConsumerState<RepeatsScreen> {
         const SizedBox(height: AppSpacing.xs),
         Text(l10n.repeatsSimilarNote, style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: AppSpacing.sm),
-        for (final group in report.similarGroups) _SimilarCard(group: group, basis: report.papers),
+        for (final group in report.similarGroups)
+          _SimilarCard(group: group, basis: report.papers, query: _query),
       ],
     ];
   }
@@ -652,14 +654,15 @@ class _TopicCard extends ConsumerWidget {
   }
 }
 
-class _SimilarCard extends StatelessWidget {
-  const _SimilarCard({required this.group, required this.basis});
+class _SimilarCard extends ConsumerWidget {
+  const _SimilarCard({required this.group, required this.basis, required this.query});
+  final RepeatsQuery query;
 
   final SimilarGroup group;
   final PapersBasis basis;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final small = Theme.of(context).textTheme.bodySmall;
     final heading = group.topicName ?? group.subject ?? l10n.repeatsSimilarUnclassified;
@@ -670,6 +673,12 @@ class _SimilarCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(heading, style: Theme.of(context).textTheme.titleSmall),
+            Text(switch (group.evidence) {
+              'same_stem' => l10n.repeatSameStem,
+              'successive_percent' => l10n.repeatPercent,
+              'author_stance' => l10n.repeatStance,
+              _ => l10n.repeatWording,
+            }),
             Text(
               [
                 l10n.repeatsSimilarPapers(group.papers, basis.total),
@@ -677,6 +686,26 @@ class _SimilarCard extends StatelessWidget {
               ].join(' · '),
               style: small,
             ),
+            if (group.evidence != 'same_stem' && group.questions.any((q) => q.verified))
+              TextButton.icon(
+                icon: const Icon(Icons.play_arrow),
+                label: Text(l10n.tryFreshVariant),
+                onPressed: () => startAndOpen(
+                  context,
+                  () => ref
+                      .read(practiceRepositoryProvider)
+                      .startPractice(
+                        PracticeRequest(
+                          count: 1,
+                          freshVariantIds: group.questions
+                              .where((q) => q.verified)
+                              .map((q) => q.questionId)
+                              .take(200)
+                              .toList(),
+                        ),
+                      ),
+                ),
+              ),
             for (final q in group.questions)
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -695,9 +724,109 @@ class _SimilarCard extends StatelessWidget {
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => context.push(AppRoutes.question(q.questionId)),
               ),
+            for (final q in group.questions.skip(1))
+              ListTile(
+                title: Text('${group.questions.first.documentFilename} ↔ ${q.documentFilename}'),
+                subtitle: Text(q.reviewedWithFirst ? l10n.methodConfirmed : l10n.compareMethods),
+                onTap: () => showDialog<void>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    title: Text(l10n.compareMethods),
+                    content: SizedBox(
+                      width: 720,
+                      child: SingleChildScrollView(
+                        child: LayoutBuilder(
+                          builder: (context, size) {
+                            final examples = [
+                              for (final item in [group.questions.first, q])
+                                _ComparisonExample(item: item),
+                            ];
+                            return size.maxWidth >= 580
+                                ? Row(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    spacing: AppSpacing.md,
+                                    children: [
+                                      for (final example in examples) Expanded(child: example),
+                                    ],
+                                  )
+                                : Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    spacing: AppSpacing.md,
+                                    children: examples,
+                                  );
+                          },
+                        ),
+                      ),
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: Text(MaterialLocalizations.of(ctx).closeButtonLabel),
+                      ),
+                    ],
+                  ),
+                ),
+                trailing:
+                    query.scope != 'mine' ||
+                        (q.documentId != null && group.questions.first.documentId == q.documentId)
+                    ? const Icon(Icons.compare_arrows)
+                    : PopupMenuButton<bool>(
+                        onSelected: (agrees) async {
+                          try {
+                            await ref
+                                .read(insightsRepositoryProvider)
+                                .reviewPair(group.questions.first.questionId, q.questionId, agrees);
+                            if (context.mounted) ref.invalidate(repeatsProvider(query));
+                          } on AppFailure catch (e) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(
+                                context,
+                              ).showSnackBar(SnackBar(content: Text(uploadErrorMessage(l10n, e))));
+                            }
+                          }
+                        },
+                        itemBuilder: (_) => [
+                          PopupMenuItem(value: true, child: Text(l10n.methodConfirmed)),
+                          PopupMenuItem(value: false, child: Text(l10n.differentMethod)),
+                        ],
+                      ),
+              ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ComparisonExample extends ConsumerWidget {
+  const _ComparisonExample({required this.item});
+  final SimilarQuestion item;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(item.documentFilename, style: Theme.of(context).textTheme.titleMedium),
+        if (item.questionNumber != null) Text(l10n.questionNumberLabel(item.questionNumber!)),
+        switch (ref.watch(questionProvider(item.questionId))) {
+          AsyncData(:final value) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (value.passage case final passage?) SelectableText(displayText(passage.text)),
+              SelectableText(displayText(value.stem)),
+              for (final option in value.options)
+                Text('(${option.label}) ${displayText(option.text)}'),
+            ],
+          ),
+          AsyncError() => TextButton(
+            onPressed: () => ref.invalidate(questionProvider(item.questionId)),
+            child: Text(l10n.retry),
+          ),
+          _ => const LinearProgressIndicator(),
+        },
+      ],
     );
   }
 }

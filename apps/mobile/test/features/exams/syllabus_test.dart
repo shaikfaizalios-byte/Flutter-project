@@ -37,6 +37,8 @@ void main() {
 
     await tester.tap(find.text('Import PDF'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Upload'));
+    await tester.pumpAndSettle();
     expect(find.text('Add the SSC CGL syllabus first?'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Import syllabus PDF'));
     await tester.pumpAndSettle();
@@ -71,9 +73,11 @@ void main() {
 
     await tester.tap(find.text('Import PDF'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Upload'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Skip for now'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Import "'), findsOneWidget); // the paper import continues
+    expect(docs.uploads, hasLength(1));
     expect(await syllabusSkipped(db, 'SSC_CGL'), isTrue);
   });
 

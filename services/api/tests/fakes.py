@@ -21,7 +21,9 @@ class FakeOcrEngine:
     # Word boxes of recognised lines, in the rendered image's pixels (layout checks).
     lines: tuple[LayoutLine, ...] = ()
 
-    def recognize(self, image: Image.Image, *, languages: str, timeout_seconds: float) -> OcrResult:
+    def recognize(
+        self, image: Image.Image, *, languages: str, timeout_seconds: float, region: bool = False
+    ) -> OcrResult:
         self.calls.append((image.size, languages))
         if self.mode == "unavailable":
             raise OcrUnavailableError("not installed")

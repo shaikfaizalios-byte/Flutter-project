@@ -30,12 +30,14 @@ class OcrResult:
     mean_confidence: float | None
     word_count: int
     # One LayoutLine per recognised text line, boxes in the rendered image's pixels. Used for
-    # layout checks (e.g. two-column pages); y is ignored, so boxes carry left/right only.
+    # layout checks. Vertical pixel coordinates are negated to use an upwards y axis.
     lines: tuple[LayoutLine, ...] = ()
 
 
 class OcrEngine(Protocol):
-    def recognize(self, image: Image.Image, *, languages: str, timeout_seconds: float) -> OcrResult:
+    def recognize(
+        self, image: Image.Image, *, languages: str, timeout_seconds: float, region: bool = False
+    ) -> OcrResult:
         """Recognise text. ``languages`` uses Tesseract syntax, e.g. ``"hin+eng"``."""
 
 
@@ -56,13 +58,15 @@ class TesseractOcrEngine:
         # First line is a header ("List of available languages in ...").
         return {line.strip() for line in output.splitlines()[1:] if line.strip()}
 
-    def recognize(self, image: Image.Image, *, languages: str, timeout_seconds: float) -> OcrResult:
+    def recognize(
+        self, image: Image.Image, *, languages: str, timeout_seconds: float, region: bool = False
+    ) -> OcrResult:
         buffer = io.BytesIO()
         image.save(buffer, format="PNG")
         # stdin -> stdout, TSV output gives per-word confidences.
         tsv = self._run(
             [
-                *("stdin", "stdout", "-l", languages, "--psm", "6"),
+                *("stdin", "stdout", "-l", languages, "--psm", "6" if region else "3"),
                 # TSV via options, not the "tsv" config file (which lives in one tessdata dir).
                 *("-c", "tessedit_create_tsv=1", "-c", "tessedit_create_txt=0"),
             ],
@@ -96,9 +100,10 @@ class TesseractOcrEngine:
         except OSError as exc:
             raise OcrUnavailableError("Tesseract could not be started.") from exc
         stderr = completed.stderr.decode("utf-8", "replace")
+        # Tesseract can exit successfully after reading only the installed subset of hin+eng.
+        if "Failed loading language" in stderr or "Error opening data file" in stderr:
+            raise OcrUnavailableError("Tesseract language data is missing.")
         if completed.returncode != 0:
-            if "Failed loading language" in stderr or "Error opening data file" in stderr:
-                raise OcrUnavailableError("Tesseract language data is missing.")
             raise OcrFailedError(f"Tesseract exited with code {completed.returncode}.")
         return completed.stdout.decode("utf-8", "replace")
 
@@ -128,9 +133,9 @@ def parse_tesseract_tsv(tsv: str) -> OcrResult:
         try:
             word_box = Box(
                 float(row["left"]),
-                0.0,
+                -float(row.get("top") or 0) - float(row.get("height") or 0),
                 float(row["left"]) + float(row["width"]),
-                0.0,
+                -float(row.get("top") or 0),
             )
         except (KeyError, ValueError):
             word_box = None
@@ -138,6 +143,8 @@ def parse_tesseract_tsv(tsv: str) -> OcrResult:
             boxes[key] = word_box if key not in boxes else boxes[key].union(word_box)
     ordered = sorted(lines.items())
     text = "\n".join(" ".join(words) for _, words in ordered)
-    layout = tuple(LayoutLine(" ".join(words), boxes[key]) for key, words in ordered if key in boxes)
+    layout = tuple(
+        LayoutLine(" ".join(words), boxes[key]) for key, words in ordered if key in boxes
+    )
     mean = sum(confidences) / len(confidences) if confidences else None
     return OcrResult(text=text, mean_confidence=mean, word_count=len(confidences), lines=layout)

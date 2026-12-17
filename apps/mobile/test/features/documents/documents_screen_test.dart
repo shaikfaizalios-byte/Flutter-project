@@ -52,7 +52,7 @@ class FakeDocumentsRepository implements DocumentsRepository {
   int listCalls = 0;
   AppFailure? uploadFailure;
   Completer<void>? uploadGate;
-  final uploads = <(String name, String exam, ContentLanguage language)>[];
+  final uploads = <(String name, String? exam, ContentLanguage language)>[];
   final deleted = <String>[];
   final details = <PaperDetails>[];
   final keyTexts = <String>[];
@@ -103,7 +103,7 @@ class FakeDocumentsRepository implements DocumentsRepository {
   @override
   Future<ImportedDocument> upload(
     UploadSource source, {
-    required String examCode,
+    required String? examCode,
     required ContentLanguage language,
     void Function(double progress)? onProgress,
     UploadCancellation? cancellation,
@@ -121,6 +121,21 @@ class FakeDocumentsRepository implements DocumentsRepository {
 
   /// Pages asked for by [pageImage], as (document id, page).
   final pageRequests = <(String, int)>[];
+  final pageSearches = <(String, String)>[];
+
+  @override
+  Future<List<int>> matchingPages(String id, String query) async {
+    pageSearches.add((id, query));
+    return query == 'slope' ? [2] : [];
+  }
+
+  @override
+  Future<ExtractedPage> pageText(String id, int page) async =>
+      (text: 'Original passage', reasons: <String>[], regions: <PageRegion>[]);
+  @override
+  Future<void> setCollection(String id, String name) async {}
+  @override
+  Future<String> readRegion(String id, int page, List<double> box) async => 'Original excerpt';
 
   @override
   Future<Uint8List> pageImage(String id, int page) async {
@@ -152,6 +167,25 @@ List<Override> overridesFor(FakeDocumentsRepository repo, {UploadSource? picked}
 ];
 
 void main() {
+  testAppWidgets('standalone upload from an active exam skips syllabus setup', (tester, db) async {
+    final repo = FakeDocumentsRepository();
+    await pumpPrepLoopApp(
+      tester,
+      db,
+      studyProfile: onboardedProfile.copyWith(examCodes: ['SSC_CHSL']),
+      extraOverrides: overridesFor(repo, picked: samplePdf),
+    );
+    await openDocuments(tester, repo);
+    await tester.tap(find.text('Import PDF'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(DropdownButton<String>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Study a PDF').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Upload'));
+    await tester.pumpAndSettle();
+    expect(repo.uploads.single.$2, isNull);
+  });
   testAppWidgets('empty state explains importing', (tester, db) async {
     final repo = FakeDocumentsRepository();
     await pumpPrepLoopApp(tester, db, extraOverrides: overridesFor(repo));
@@ -329,10 +363,6 @@ void main() {
 
     await tester.tap(find.text('Import PDF'));
     await tester.pumpAndSettle();
-    // No syllabus yet for this exam: the learner is asked first and skips it.
-    expect(find.text('Add the SSC CHSL syllabus first?'), findsOneWidget);
-    await tester.tap(find.text('Skip for now'));
-    await tester.pumpAndSettle();
     expect(find.text('Import "CHSL 2022.pdf"'), findsOneWidget);
     // The content language is a list of every language the app knows.
     await tester.tap(find.byType(DropdownButton<ContentLanguage>));
@@ -340,6 +370,9 @@ void main() {
     await tester.tap(find.text('हिन्दी').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Upload'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add the SSC CHSL syllabus first?'), findsOneWidget);
+    await tester.tap(find.text('Skip for now'));
     // Pump frames (not pumpAndSettle, which would also run the poll timer).
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 100));

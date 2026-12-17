@@ -30,7 +30,14 @@ List<double>? regionFromDrag(Offset a, Offset b, Size size) {
 /// The reviewer drags a box around a figure on the paper's page (scans and layouts PrepLoop
 /// couldn't read). Returns the region; the server crops it from the original PDF.
 class MarkFigureScreen extends ConsumerStatefulWidget {
-  const MarkFigureScreen({super.key, required this.documentId, required this.pages});
+  const MarkFigureScreen({
+    super.key,
+    required this.documentId,
+    required this.pages,
+    this.forOcr = false,
+  });
+
+  final bool forOcr;
 
   final String documentId;
 
@@ -67,13 +74,13 @@ class _MarkFigureScreenState extends ConsumerState<MarkFigureScreen> {
     final region = _region;
     return Scaffold(
       appBar: AppBar(
-        title: Text(l10n.markFigureTitle),
+        title: Text(widget.forOcr ? l10n.regionOcr : l10n.markFigureTitle),
         actions: [
           TextButton(
             onPressed: region == null
                 ? null
                 : () => Navigator.of(context).pop<FigureRegion>((page: _page, box: region)),
-            child: Text(l10n.markFigureKeep),
+            child: Text(widget.forOcr ? l10n.regionOcr : l10n.markFigureKeep),
           ),
         ],
       ),
@@ -84,7 +91,7 @@ class _MarkFigureScreenState extends ConsumerState<MarkFigureScreen> {
           child: ListView(
             padding: const EdgeInsets.all(AppSpacing.md),
             children: [
-              Text(l10n.markFigureHint),
+              Text(widget.forOcr ? l10n.regionHint : l10n.markFigureHint),
               if (widget.pages.length > 1)
                 Row(
                   children: [

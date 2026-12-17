@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.domain.figures import Box, LayoutLine, figure_box_problem, page_box
-from app.domain.page_analysis import detect_script, two_columns
+from app.domain.page_analysis import detect_script, ordered_question_columns, two_columns
 from app.domain.text_quality import ReviewReason
 from app.integrations.storage import LocalDocumentStorage
 from tests.conftest import auth_headers, make_user
@@ -37,6 +37,18 @@ def test_two_columns_need_both_halves_and_few_lines_across() -> None:
     assert not two_columns([line(50, 280, y) for y in range(12)], 612)  # one column only
     across = columns + [line(50, 560, y) for y in range(6)]
     assert not two_columns(across, 612)  # many lines run across the middle
+
+
+def test_reading_order_requires_printed_numbers_to_agree() -> None:
+    def question(n: int, x: int, y: int) -> LayoutLine:
+        return LayoutLine(f"Q.{n} Printed text", Box(x, y, x + 80, y + 10))
+
+    runs = [question(1, 10, 100), question(3, 200, 100), question(2, 10, 80), question(4, 200, 80)]
+    assert ordered_question_columns(runs, 320) == "\n".join(
+        f"Q.{n} Printed text" for n in (1, 2, 3, 4)
+    )
+    runs[-1] = question(2, 200, 80)
+    assert ordered_question_columns(runs, 320) is None
 
 
 def test_reviewer_regions_must_be_on_the_page_and_not_tiny() -> None:

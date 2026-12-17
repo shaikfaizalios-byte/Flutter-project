@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../question_bank/data/questions_repository.dart';
 import '../../question_bank/domain/question.dart';
 import '../domain/paper_solve.dart';
+import '../domain/imported_document.dart';
 import 'documents_providers.dart';
 
 /// All questions of a paper to solve, in printed order (every page of the list is fetched).
@@ -36,3 +37,13 @@ final paperPageProvider = FutureProvider.autoDispose.family<Uint8List, (String, 
 }, retry: (_, _) => null);
 
 const pageCacheTime = Duration(minutes: 10);
+
+final matchingPagesProvider = FutureProvider.autoDispose.family<List<int>, (String, String)>(
+  (ref, key) => ref.watch(documentsRepositoryProvider).matchingPages(key.$1, key.$2),
+  retry: (_, _) => null,
+);
+
+final extractedPageProvider = FutureProvider.autoDispose.family<ExtractedPage, (String, int)>(
+  (ref, key) => ref.watch(documentsRepositoryProvider).pageText(key.$1, key.$2),
+  retry: (_, _) => null,
+);

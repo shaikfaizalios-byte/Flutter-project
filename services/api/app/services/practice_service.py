@@ -20,7 +20,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal, cast
 
 from sqlalchemy import Select, and_, false, func, or_, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, aliased, selectinload
 
 from app.domain import typed_answers
 from app.domain.compensatory import compensatory_rule
@@ -379,19 +379,51 @@ class PracticeService:
             stmt = stmt.where(Question.topic_id == request.topic_id)
         if request.pattern_id:
             stmt = stmt.where(Question.pattern_id == request.pattern_id)
+        if request.fresh_variant_ids is not None:
+            seen = aliased(Question)
+            presented = (
+                select(SessionItem.position)
+                .join(PracticeSession, PracticeSession.id == SessionItem.session_id)
+                .join(seen, seen.id == SessionItem.question_id)
+                .where(
+                    PracticeSession.owner_id == self._owner_id,
+                    or_(
+                        seen.id == Question.id,
+                        and_(
+                            seen.stem == Question.stem,
+                            seen.passage_id.is_(None),
+                            Question.passage_id.is_(None),
+                            seen.image_dependent.is_(False),
+                            Question.image_dependent.is_(False),
+                        ),
+                    ),
+                )
+                .correlate(Question)
+                .exists()
+            )
+            stmt = stmt.where(
+                Question.id.in_(request.fresh_variant_ids),
+                Question.verification_status == VerificationStatus.VERIFIED,
+                Question.origin == QuestionOrigin.SOURCE,
+                ~presented,
+            )
         questions = self._session.scalars(stmt.order_by(func.random()).limit(request.count)).all()
         if not questions:
             raise NoQuestionsAvailableError(
                 "No reviewed questions match. Approve questions in the question bank, "
                 "or include questions that are not yet reviewed."
             )
+        started = self._now()
         practice = PracticeSession(
             owner_id=self._owner_id,
             mode=SessionMode.PRACTICE,
             exam_code=request.exam_code,
             selection=request.model_dump(mode="json"),
             status=SessionStatus.ACTIVE,
-            started_at=self._now(),
+            started_at=started,
+            deadline_at=started + timedelta(minutes=request.duration_minutes)
+            if request.duration_minutes
+            else None,
         )
         practice.items = [
             self._item(i + 1, q, marks_correct=1.0, marks_wrong=0.0)

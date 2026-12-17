@@ -31,6 +31,8 @@ from app.schemas.document import (
     PageList,
     PaperDateUpdate,
     PaperDetailsUpdate,
+    RegionReadRequest,
+    RegionText,
 )
 from app.schemas.errors import ErrorResponse
 from app.schemas.language import Language
@@ -116,8 +118,8 @@ def guard_upload(
 def upload_document(
     service: Service,
     file: Annotated[UploadFile, File(description="PDF file")],
-    exam_code: Annotated[str, Form(min_length=1, max_length=32)],
     language: Annotated[Language, Form(description="Language of the document's content")],
+    exam_code: Annotated[str | None, Form(min_length=1, max_length=32)] = None,
     exam_format_code: Annotated[
         str | None,
         Form(max_length=64, description="Optional verified paper format (see /exam-formats)"),
@@ -175,6 +177,19 @@ def get_document_pages(
 
 
 @router.get(
+    "/{document_id}/matching-pages",
+    responses=NOT_FOUND,
+    summary="Find pages containing the search text in an owned PDF",
+)
+def get_matching_pages(
+    document_id: uuid.UUID,
+    q: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)],
+    service: Service,
+) -> Sequence[int]:
+    return service.matching_pages(document_id, q)
+
+
+@router.get(
     "/{document_id}/pages/{page_number}/image",
     summary="One page of the original PDF as PNG, as uploaded (for reading the paper)",
     response_class=Response,
@@ -195,6 +210,17 @@ def get_page_image(
         # The original file never changes; only this account may cache it.
         headers={"Cache-Control": "private, max-age=86400"},
     )
+
+
+@router.post("/{document_id}/pages/{page_number}/ocr", dependencies=[Depends(guard_upload)])
+def read_region(
+    document_id: uuid.UUID,
+    page_number: int,
+    body: RegionReadRequest,
+    request: Request,
+    service: Service,
+) -> RegionText:
+    return service.read_region(document_id, page_number, body.box, request.app.state.ocr_engine)
 
 
 @router.delete(
@@ -250,6 +276,7 @@ def upload_answer_key(
     document = service.get(document_id)  # 404 before any work on someone else's paper
     read, read_by = read_key_pdf(
         file.file,
+        booklet=document.set_code,
         language=document.language,
         settings=settings,
         ocr=request.app.state.ocr_engine,
@@ -307,10 +334,16 @@ def import_check(
     summary="Fill in missing answers from a typed or pasted answer key",
 )
 def type_answer_key(
-    document_id: uuid.UUID, body: AnswerKeyText, session: DbSession, user: CurrentUser
+    document_id: uuid.UUID,
+    body: AnswerKeyText,
+    session: DbSession,
+    user: CurrentUser,
+    service: Service,
 ) -> AnswerKeyResult:
     return QuestionService(session, user.id).apply_answer_key(
-        document_id, read_answer_key([body.text]), "typed"
+        document_id,
+        read_answer_key([body.text], booklet=service.get(document_id).set_code),
+        "typed",
     )
 
 

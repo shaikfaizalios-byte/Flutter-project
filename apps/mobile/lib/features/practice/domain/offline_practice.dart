@@ -57,7 +57,7 @@ class OfflineQuestion {
   final Map<String, dynamic> json;
 
   String get id => json['id'] as String;
-  String get examCode => json['exam_code'] as String;
+  String? get examCode => json['exam_code'] as String?;
   String? get subject => json['subject'] as String?;
   String? get topicId => json['topic_id'] as String?;
   String? get patternId => json['pattern_id'] as String?;

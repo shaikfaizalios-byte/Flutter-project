@@ -60,6 +60,18 @@ class AppLocalizationsHi extends AppLocalizations {
   String get studyTitle => 'अध्ययन';
 
   @override
+  String get findPdfText => 'PDF में टेक्स्ट खोजें';
+
+  @override
+  String get currentFieldText => 'मौजूदा टेक्स्ट';
+
+  @override
+  String get useRegionText => 'यह टेक्स्ट चुनें';
+
+  @override
+  String get noPdfPageMatches => 'किसी भी पेज पर यह टेक्स्ट नहीं मिला।';
+
+  @override
   String get conceptsSearchHint => 'कॉन्सेप्ट खोजें';
 
   @override
@@ -102,6 +114,38 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get fieldExam => 'परीक्षा';
+
+  @override
+  String get studyPdf => 'PDF से पढ़ें';
+
+  @override
+  String get recallPrompt => 'आप क्या याद रखना चाहते हैं?';
+
+  @override
+  String get prepareExam => 'परीक्षा की तैयारी करें';
+
+  @override
+  String get personalTimer => 'अभ्यास के लिए आपकी समय सीमा';
+
+  @override
+  String get noTimeLimit => 'समय सीमा नहीं';
+
+  @override
+  String personalMinutes(int count) {
+    return '$count मिनट';
+  }
+
+  @override
+  String get readStudyText => 'निकाला गया पाठ पढ़ें';
+
+  @override
+  String get studyCollection => 'पाठ्यक्रम या संग्रह';
+
+  @override
+  String get figuresFromSourceText => 'इस पृष्ठ पर पाठ का स्थान देखें';
+
+  @override
+  String get inspectPage => 'इस पाठ का मिलान ऊपर दिए गए मूल पृष्ठ से करें।';
 
   @override
   String get fieldTitle => 'शीर्षक';
@@ -2456,7 +2500,42 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get repeatsSimilarNote =>
-      'शब्दों की तुलना से मिले (संख्याएँ छोड़कर)। यह एक संकेत है, जाँचा हुआ वर्गीकरण नहीं: भरोसा करने से पहले देख लें।';
+      'उदाहरणों और उनके स्रोतों की तुलना करें। विषय और प्रकार की गिनती में केवल जाँचे हुए वर्गीकरण शामिल हैं।';
+
+  @override
+  String get repeatSameStem => 'प्रश्न का मुद्रित पाठ एक जैसा है।';
+
+  @override
+  String get repeatPercent =>
+      'संभावित साझा विधि · दोनों प्रतिशत परिवर्तनों के गुणकों को गुणा करें।';
+
+  @override
+  String get repeatStance => 'संभावित साझा विधि · गद्यांश के आधार पर लेखक का दृष्टिकोण पहचानें।';
+
+  @override
+  String get repeatWording => 'नाम, संख्याएँ और OCR की त्रुटियाँ हटाने पर शब्द मिलते हैं।';
+
+  @override
+  String get tryFreshVariant => 'अनदेखे उदाहरण का अभ्यास करें';
+
+  @override
+  String get compareMethods => 'क्या इनकी विधि एक जैसी है?';
+
+  @override
+  String get methodConfirmed => 'एक ही विधि';
+
+  @override
+  String get differentMethod => 'अलग विधियाँ';
+
+  @override
+  String get regionOcr => 'OCR से एक हिस्सा पढ़ें';
+
+  @override
+  String get regionHint => 'पढ़ने के लिए पाठ के चारों ओर खींचें।';
+
+  @override
+  String get ocrUnavailable =>
+      'OCR या भाषा पैक उपलब्ध नहीं है। मूल पृष्ठ पढ़ें या चयन करने योग्य पाठ वाला PDF प्रयोग करें।';
 
   @override
   String repeatsBasis(int count) {

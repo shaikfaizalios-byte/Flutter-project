@@ -213,6 +213,7 @@ class _PracticeSetupSheetState extends ConsumerState<_PracticeSetupSheet> {
   String? _subject;
   String? _topicId;
   int _count = 10;
+  int? _minutes;
   bool _includeUnverified = false;
   bool _includeAi = false;
   bool _includeShared = true;
@@ -284,6 +285,16 @@ class _PracticeSetupSheetState extends ConsumerState<_PracticeSetupSheet> {
               value: _includeUnverified,
               onChanged: (v) => setState(() => _includeUnverified = v),
             ),
+            DropdownButtonFormField<int>(
+              initialValue: 0,
+              decoration: InputDecoration(labelText: l10n.personalTimer),
+              items: [
+                DropdownMenuItem(value: 0, child: Text(l10n.noTimeLimit)),
+                for (final n in [5, 10, 15, 30, 60, 120])
+                  DropdownMenuItem(value: n, child: Text(l10n.personalMinutes(n))),
+              ],
+              onChanged: (value) => setState(() => _minutes = value == 0 ? null : value),
+            ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(l10n.practiceIncludeAi),
@@ -308,6 +319,7 @@ class _PracticeSetupSheetState extends ConsumerState<_PracticeSetupSheet> {
                     subject: _subject,
                     topicId: _topicId,
                     count: _count,
+                    durationMinutes: _minutes,
                     includeUnverified: _includeUnverified,
                     includeAi: _includeAi,
                     includeShared: _includeShared,

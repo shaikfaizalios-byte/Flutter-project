@@ -14,6 +14,9 @@ enum DocumentStatus {
       values.firstWhere((s) => s.name == code, orElse: () => failed);
 }
 
+typedef PageRegion = ({String text, List<double> box});
+typedef ExtractedPage = ({String text, List<String> reasons, List<PageRegion> regions});
+
 /// A PDF uploaded to the server for text extraction (server is the source of truth).
 @immutable
 class ImportedDocument {
@@ -28,6 +31,7 @@ class ImportedDocument {
     required this.needsReviewCount,
     required this.createdAt,
     this.errorCode,
+    this.collection,
     this.segmentationStatus = 'pending',
     this.questionsFound = 0,
     this.questionsToCheck = 0,
@@ -37,13 +41,14 @@ class ImportedDocument {
   factory ImportedDocument.fromJson(Map<String, dynamic> json) => ImportedDocument(
     id: json['id'] as String,
     filename: json['original_filename'] as String,
-    examCode: json['exam_code'] as String,
+    examCode: json['exam_code'] as String?,
     language: ContentLanguage.fromCode(json['language'] as String),
     status: DocumentStatus.fromCode(json['status'] as String),
     pageCount: json['page_count'] as int,
     pagesProcessed: json['pages_processed'] as int,
     needsReviewCount: json['needs_review_count'] as int,
     errorCode: json['error_code'] as String?,
+    collection: json['collection'] as String?,
     createdAt: DateTime.parse(json['created_at'] as String),
     segmentationStatus: json['segmentation_status'] as String? ?? 'pending',
     questionsFound: json['questions_found'] as int? ?? 0,
@@ -53,13 +58,14 @@ class ImportedDocument {
 
   final String id;
   final String filename;
-  final String examCode;
+  final String? examCode;
   final ContentLanguage language;
   final DocumentStatus status;
   final int pageCount;
   final int pagesProcessed;
   final int needsReviewCount;
   final String? errorCode;
+  final String? collection;
   final DateTime createdAt;
 
   /// Question segmentation: pending | completed | failed.

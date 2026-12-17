@@ -12,7 +12,7 @@ abstract interface class DocumentsRepository {
   /// Uploads [source]; [onProgress] receives 0..1 as bytes are sent.
   Future<ImportedDocument> upload(
     UploadSource source, {
-    required String examCode,
+    required String? examCode,
     required ContentLanguage language,
     void Function(double progress)? onProgress,
     UploadCancellation? cancellation,
@@ -29,6 +29,10 @@ abstract interface class DocumentsRepository {
 
   /// One page (1-based) of the original PDF as PNG bytes, exactly as uploaded.
   Future<Uint8List> pageImage(String id, int page);
+  Future<ExtractedPage> pageText(String id, int page);
+  Future<List<int>> matchingPages(String id, String query);
+  Future<String> readRegion(String id, int page, List<double> box);
+  Future<void> setCollection(String id, String name);
 
   Future<void> setDetails(String id, PaperDetails details);
 

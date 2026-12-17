@@ -32,6 +32,7 @@ from app.models.question import (
     SyllabusImport,
     Topic,
 )
+from app.models.repeat_analysis import RepeatDecision
 from app.models.syllabus import SyllabusNode, SyllabusVersion
 from app.models.sync import SyncItem
 from app.models.taxonomy import TaxonomyNode, TopicTaxonomyLink
@@ -204,7 +205,35 @@ def _fill_account(db: Session, user: User) -> None:
     )
     question.options = [QuestionOption(position=1, label="a", text="4 : 6")]
     db.add(question)
+    other_doc = Document(
+        owner_id=user.id,
+        exam_code=code,
+        language="en",
+        original_filename="other.pdf",
+        size_bytes=1,
+        sha256="1" * 64,
+        storage_key=f"documents/{uuid.uuid4().hex}.pdf",
+        page_count=1,
+    )
+    db.add(other_doc)
     db.flush()
+    other = Question(
+        owner_id=user.id,
+        exam_code=code,
+        stem="Compare the ratios.",
+        language="en",
+        document_id=other_doc.id,
+        source_question_number=1,
+        source_pages=[1],
+    )
+    db.add(other)
+    db.flush()
+    a, b = sorted([question.id, other.id])
+    db.add(
+        RepeatDecision(
+            owner_id=user.id, first_id=a, second_id=b, same_method=True, fingerprint="a" * 64
+        )
+    )
     session = PracticeSession(
         owner_id=user.id, mode="practice", exam_code=code, selection={}, started_at=now
     )
@@ -313,7 +342,9 @@ def test_export_holds_every_owned_row_and_deletion_removes_them(
         mine = select(func.count()).select_from(model).where(model.owner_id == user.id)
         theirs = select(func.count()).select_from(model).where(model.owner_id == other.id)
         assert db_session.scalar(mine) == 0, model.__tablename__
-        assert db_session.scalar(theirs) == 1, model.__tablename__
+        assert db_session.scalar(theirs) == (2 if model in (Question, Document) else 1), (
+            model.__tablename__
+        )
     after = child_counts()
     for name, count in before.items():
         assert count is not None and after[name] == count - 1, name  # only the account's row

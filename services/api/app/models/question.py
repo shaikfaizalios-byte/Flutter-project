@@ -289,7 +289,7 @@ class Question(Base):
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
     origin: Mapped[str] = mapped_column(String(8), default=QuestionOrigin.SOURCE)
-    exam_code: Mapped[str] = mapped_column(
+    exam_code: Mapped[str | None] = mapped_column(
         String(32), ForeignKey("exams.code", ondelete="RESTRICT")
     )
     exam_format_id: Mapped[uuid.UUID | None] = mapped_column(

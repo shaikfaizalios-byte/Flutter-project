@@ -395,7 +395,7 @@ class BankQuestion {
   factory BankQuestion.fromJson(Map<String, dynamic> json) => BankQuestion(
     id: json['id'] as String,
     origin: QuestionOrigin.fromCode(json['origin'] as String),
-    examCode: json['exam_code'] as String,
+    examCode: json['exam_code'] as String?,
     section: json['section'] as String?,
     subject: json['subject'] as String?,
     topic: json['topic'] == null ? null : TopicRef.fromJson(json['topic'] as Map<String, dynamic>),
@@ -459,7 +459,7 @@ class BankQuestion {
 
   final String id;
   final QuestionOrigin origin;
-  final String examCode;
+  final String? examCode;
   final String? section;
   final String? subject;
   final TopicRef? topic;

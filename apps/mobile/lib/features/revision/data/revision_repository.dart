@@ -106,7 +106,7 @@ class RevisionRepository {
     if (isConcept && concept == null) return null;
     return RevisionCard(
       id: card.id,
-      kind: isConcept ? CardKind.concept : CardKind.question,
+      kind: CardKind.values.byName(card.kind),
       front: isConcept ? concept!.title : card.front ?? '',
       back: isConcept ? concept!.notes : card.back ?? '',
       schedule: CardSchedule(
@@ -130,6 +130,39 @@ class RevisionRepository {
   }
 
   // --- adding and removing ------------------------------------------------------------
+
+  Future<void> addExcerpt({
+    required String documentId,
+    required String filename,
+    required int page,
+    required String prompt,
+    required String excerpt,
+  }) async {
+    final schedule = RevisionScheduler.initial(_today, await loadSettings());
+    final now = _clock().toUtc();
+    final id = _uuid.v5(documentId, '$page\n$prompt\n$excerpt');
+    await _db.transaction(() async {
+      await _db
+          .into(_db.revisionCards)
+          .insert(
+            RevisionCardsCompanion.insert(
+              id: id,
+              kind: CardKind.excerpt.name,
+              front: Value(prompt),
+              back: Value(excerpt),
+              sourceFilename: Value(filename),
+              sourcePage: Value(page),
+              step: schedule.step,
+              gapDays: schedule.gapDays,
+              dueOn: schedule.dueOn.toIsoString(),
+              createdAt: now,
+              updatedAt: now,
+            ),
+            mode: InsertMode.insertOrIgnore,
+          );
+      await _db.markDirty(SyncEntity.revisionCard, id);
+    });
+  }
 
   /// Puts a concept on the schedule (Day 1 = tomorrow). Idempotent.
   Future<void> addConcept(String conceptId) async {

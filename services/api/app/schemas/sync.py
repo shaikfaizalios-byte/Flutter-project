@@ -46,7 +46,7 @@ class StudyProfileData(_Payload):
 
 
 class RevisionCardData(_Payload):
-    kind: Literal["concept", "question"]
+    kind: Literal["concept", "question", "excerpt"]
     concept_id: ItemId | None = None
     question_id: ItemId | None = None
     front: Annotated[str, StringConstraints(max_length=10000)] | None = None

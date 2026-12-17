@@ -223,6 +223,13 @@ class QuestionService:
 
     def search(self, filters: QuestionFilter, *, limit: int, offset: int) -> QuestionList:
         stmt = self._apply(select(Question), filters)
+        if filters.has_issues:
+            critical = exists().where(
+                QuestionIssue.question_id == Question.id,
+                QuestionIssue.resolved.is_(False),
+                QuestionIssue.code.in_(REVIEW_FIRST_CODES),
+            )
+            stmt = stmt.order_by(critical.desc())
         total = self._session.scalar(self._apply(select(func.count(Question.id)), filters)) or 0
         rows = self._session.scalars(
             stmt.options(*self._load_options())
@@ -536,10 +543,12 @@ class QuestionService:
                     q.source_question_number or 0,
                     q.correct_option_position,
                     len(q.options),
+                    q.section,
                 )
                 for q in questions
             ],
             read.entries,
+            read.scoped,
         )
         for question in questions:
             if question.id in plan.apply:
@@ -818,7 +827,11 @@ class QuestionService:
         found = content_issues(
             option_texts=[o.text for o in question.options],
             answer_position=question.correct_option_position,
-            expected_options=profile_for(self._session, question.exam_code).parser_options,
+            expected_options=(
+                profile_for(self._session, question.exam_code).parser_options
+                if question.exam_code
+                else None
+            ),
             option_figures={f.option_position for f in question.figures if f.option_position},
             answer_type=question.answer_type,
             typed_answer=question.typed_answer,

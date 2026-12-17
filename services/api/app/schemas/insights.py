@@ -45,6 +45,7 @@ class TopicRepeat(BaseModel):
 
 class SimilarQuestion(BaseModel):
     question_id: uuid.UUID
+    reviewed_with_first: bool = False
     document_id: uuid.UUID
     document_filename: str
     exam_year: int | None  # confirmed paper year only
@@ -57,6 +58,7 @@ class SimilarGroup(BaseModel):
     """Questions worded alike (numbers ignored) in different papers. A suggestion based on
     wording only, not a reviewed classification."""
 
+    evidence: str = "wording"
     subject: str | None
     topic_name: str | None
     papers: int

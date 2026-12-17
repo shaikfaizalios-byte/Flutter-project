@@ -1,6 +1,7 @@
 import uuid
 from datetime import date, datetime
 from enum import StrEnum
+from typing import Any
 
 from sqlalchemy import (
     Boolean,
@@ -16,7 +17,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
@@ -79,11 +80,12 @@ class Document(Base):
     owner_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
-    exam_code: Mapped[str] = mapped_column(
+    exam_code: Mapped[str | None] = mapped_column(
         String(32), ForeignKey("exams.code", ondelete="RESTRICT")
     )
     language: Mapped[str] = mapped_column(String(8), ForeignKey("languages.code"))
     original_filename: Mapped[str] = mapped_column(String(255))
+    collection: Mapped[str | None] = mapped_column(String(100))
     size_bytes: Mapped[int] = mapped_column(Integer)
     sha256: Mapped[str] = mapped_column(String(64), index=True)
     storage_key: Mapped[str] = mapped_column(String(255), unique=True)
@@ -176,6 +178,7 @@ class DocumentPage(Base):
     method: Mapped[str] = mapped_column(String(8))
     text: Mapped[str] = mapped_column(Text, default="", server_default="")
     char_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    regions: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list, server_default="[]")
     # Mean Tesseract word confidence (0-100) for OCR pages; null for text-layer pages.
     ocr_confidence: Mapped[float | None] = mapped_column(Float)
     needs_review: Mapped[bool] = mapped_column(default=False, server_default="false")

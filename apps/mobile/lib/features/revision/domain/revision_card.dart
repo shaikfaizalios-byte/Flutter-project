@@ -9,6 +9,9 @@ enum CardKind {
 
   /// A verified question from an imported paper (never AI-generated).
   question,
+
+  /// A passage the learner selected in a PDF, with a learner-written recall prompt.
+  excerpt,
 }
 
 enum CardReason {

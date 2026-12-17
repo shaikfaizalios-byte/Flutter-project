@@ -18,6 +18,23 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.database.base import Base
 
 
+class RepeatDecision(Base):
+    """A learner's decision on the two source stems they compared."""
+
+    __tablename__ = "repeat_decisions"
+    owner_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    first_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("questions.id", ondelete="CASCADE"), primary_key=True
+    )
+    second_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("questions.id", ondelete="CASCADE"), primary_key=True
+    )
+    fingerprint: Mapped[str] = mapped_column(String(64))
+    same_method: Mapped[bool]
+
+
 class ModelProposal(Base):
     """A cluster of alike questions. It becomes a model only when a subject reviewer approves it."""
 

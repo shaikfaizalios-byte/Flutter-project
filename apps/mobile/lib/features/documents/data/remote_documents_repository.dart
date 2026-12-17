@@ -52,7 +52,7 @@ class RemoteDocumentsRepository implements DocumentsRepository {
   @override
   Future<ImportedDocument> upload(
     UploadSource source, {
-    required String examCode,
+    required String? examCode,
     required ContentLanguage language,
     void Function(double progress)? onProgress,
     UploadCancellation? cancellation,
@@ -60,7 +60,7 @@ class RemoteDocumentsRepository implements DocumentsRepository {
     final cancelToken = CancelToken();
     cancellation?.onCancel(cancelToken.cancel);
     final form = FormData.fromMap({
-      'exam_code': examCode,
+      'exam_code': ?examCode,
       'language': language.code,
       'file': MultipartFile.fromStream(
         source.open,
@@ -83,6 +83,52 @@ class RemoteDocumentsRepository implements DocumentsRepository {
 
   @override
   Future<void> delete(String id) => _guard(() => _dio.delete<void>('$_path/$id'));
+
+  @override
+  Future<List<int>> matchingPages(String id, String query) => _guard(() async {
+    final response = await _dio.get<List<dynamic>>(
+      '$_path/$id/matching-pages',
+      queryParameters: {'q': query},
+    );
+    return response.data!.cast<int>();
+  });
+
+  @override
+  Future<ExtractedPage> pageText(String id, int page) => _guard(() async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '$_path/$id/pages',
+      queryParameters: {'offset': page - 1, 'limit': 1},
+    );
+    final items = response.data!['items'] as List<dynamic>;
+    if (items.isEmpty || items.first['page_number'] != page) {
+      return (text: '', reasons: <String>['little_text'], regions: <PageRegion>[]);
+    }
+    final row = items.first as Map<String, dynamic>;
+    return (
+      text: row['text'] as String,
+      reasons: (row['review_reasons'] as List).cast<String>(),
+      regions: <PageRegion>[
+        for (final r in row['regions'] as List? ?? [])
+          (
+            text: r['text'] as String,
+            box: [for (final n in r['box'] as List) (n as num).toDouble()],
+          ),
+      ],
+    );
+  });
+
+  @override
+  Future<void> setCollection(String id, String name) =>
+      _guard(() => _dio.put<void>('$_path/$id/details', data: {'collection': name.trim()}));
+
+  @override
+  Future<String> readRegion(String id, int page, List<double> box) => _guard(() async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '$_path/$id/pages/$page/ocr',
+      data: {'box': box},
+    );
+    return response.data!['text'] as String;
+  });
 
   @override
   Future<void> setDetails(String id, PaperDetails details) =>

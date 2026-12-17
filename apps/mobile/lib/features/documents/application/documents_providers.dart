@@ -55,7 +55,7 @@ class DocumentList extends AsyncNotifier<List<ImportedDocument>> {
     final exam = ref.watch(activeExamProvider);
     final documents = [
       for (final d in await ref.watch(documentsRepositoryProvider).list())
-        if (exam == null || d.examCode == exam) d,
+        if (exam == null || d.examCode == null || d.examCode == exam) d,
     ];
     _poll?.cancel();
     if (documents.any((d) => d.status.isActive)) {
@@ -126,7 +126,7 @@ class UploadController extends Notifier<UploadState> {
 
   Future<void> upload(
     UploadSource source, {
-    required String examCode,
+    required String? examCode,
     required ContentLanguage language,
   }) async {
     if (isUploading) return; // no duplicate submissions

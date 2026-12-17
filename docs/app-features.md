@@ -3,16 +3,16 @@
 A plain-language reference for the operator, testers and reviewers. Everything listed here is
 implemented in the app; where a feature is labelled or gated, the label/gate is stated. The
 "under the hood" section below describes the algorithms (PDF scanning, repeat detection, scoring,
-scheduling). Last updated 2026-12 (migrations 0001–0071).
+scheduling). Last updated 2026-12 (migrations 0001–0072).
 
 ---
 
 ## What PrepLoop is
 
-PrepLoop is a **personalised exam-preparation app** for multiple-choice exams, in **English and
-Hindi**. SSC CGL and SSC CHSL are featured; the catalog also covers RRB NTPC, JEE and NEET as the
-operator publishes verified formats, and learners can add **any exam of their own** with their own
-subjects and topics.
+PrepLoop helps learners study for a catalog exam, create their own exam, or study a PDF on its
+own. A chapter or set of lecture notes can be read, searched and turned into revision cards.
+Papers can contain multiple-choice, typed-answer and descriptive questions. The interface is
+available in English and Hindi. Featured exams include SSC CGL and SSC CHSL.
 
 Learners bring their own study material — previous-year papers, scanned PDFs, notes. PrepLoop reads
 it, organises it into questions, and turns it into a personal loop:
@@ -34,7 +34,14 @@ Platforms: **web app** (live), **Android** (release-ready; store publishing in p
 - Upload PDF papers and study material (≤ 25 MB, ≤ 300 pages).
 - The worker reads each page from the PDF's text layer, falling back to **OCR** (Tesseract,
   English + Hindi) for scanned pages; unreadable pages are **flagged for review, never fixed**.
-- Two-column pages (text or scan) are flagged so question order is checked.
+- The reader retains the original page, extracted text and available line coordinates. Learners
+  can search within the PDF, inspect highlighted source lines, retry OCR on a selected region
+  and save a source excerpt as a revision card. A reviewer can compare a region reading with a
+  question or option before applying an edit.
+- Two-column pages retain a review flag. When both columns have clear sequential printed question
+  numbers, extraction reads down each column. Section-specific keys can resolve restarted numbers.
+- Learners can select or create an exam during upload, choose standalone study, and add a course
+  or collection label afterward.
 - The app tells the learner when a paper is ready ("Ready · 87 questions found · 9 need a look").
 - If the rules can't read a paper's layout at all, the app **offers "Read with AI"** (only when the
   learner starts it; pages are sent to the AI service).
@@ -223,8 +230,12 @@ The pipeline is **deterministic rules first, AI only when asked**. Pure function
      new names; Hindi names have no case and are not masked);
    - **character 4-gram** cosine over the masked tokens ≥ **0.9** (OCR misspellings, words run
      together).
-   Pairs in different papers are joined into groups with **union-find**; groups are shown as
-   wording hints, never counted as reviewed facts, and never change a question.
+   Each pair in a suggested group must match. The matcher checks task words, explicit units and
+   math operators. Answer format and passage dependence are included in the learner report. Two
+   explicit method rules can retrieve candidates across topics: successive percentage changes
+   and inferring an author's stance. The report shows the basis, links to examples, and lets a
+   learner confirm or reject a comparison or practise a verified variant absent from their session
+   history. Suggested groups remain separate from reviewed topic and model counts.
 6. **Repeat Radar** — opt-in pooling across learners: a shift = exam + confirmed date + shift;
    each account contributes once per shift; a shift publishes only with **≥ 2 accounts**, and a
    count only when **≥ 2 accounts report the same number** (partial reviews withhold rather than

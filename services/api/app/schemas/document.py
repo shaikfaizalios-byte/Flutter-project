@@ -15,9 +15,10 @@ class DocumentRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    exam_code: str
+    exam_code: str | None
     language: Language
     original_filename: str
+    collection: str | None = None
     size_bytes: int
     sha256: str
     page_count: int
@@ -59,6 +60,9 @@ class PaperDetailsUpdate(BaseModel):
     that one, and counts once."""
 
     model_config = ConfigDict(extra="forbid")
+    collection: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] | None = (
+        None
+    )
 
     stage: Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)] | None = None
     session_label: (
@@ -121,6 +125,11 @@ class DocumentPageList(BaseModel):
     offset: int
 
 
+class SourceRegion(BaseModel):
+    text: str
+    box: tuple[float, float, float, float]
+
+
 class PageRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -128,6 +137,7 @@ class PageRead(BaseModel):
     method: Literal["text", "ocr", "none"]
     text: str
     char_count: int
+    regions: list[SourceRegion] = []
     ocr_confidence: float | None
     needs_review: bool
     review_reasons: list[str]
@@ -140,3 +150,14 @@ class PageList(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class RegionReadRequest(BaseModel):
+    box: tuple[float, float, float, float]
+
+
+class RegionText(BaseModel):
+    page_number: int
+    box: tuple[float, float, float, float]
+    text: str
+    confidence: float | None

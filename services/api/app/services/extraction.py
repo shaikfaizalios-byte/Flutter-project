@@ -11,11 +11,13 @@ import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Any
 
 import pypdfium2 as pdfium
 
 from app.core.config import Settings
-from app.domain.page_analysis import Script, detect_script, two_columns
+from app.domain.figures import LayoutLine
+from app.domain.page_analysis import Script, detect_script, ordered_question_columns, two_columns
 from app.domain.text_quality import (
     ReviewReason,
     assess_text_layer,
@@ -42,6 +44,7 @@ class PageExtraction:
     review_reasons: tuple[str, ...] = field(default_factory=tuple)
     # Mostly devanagari, latin, both ("mixed"), or too little text to tell ("none").
     script: Script = "none"
+    regions: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def needs_review(self) -> bool:
@@ -93,14 +96,38 @@ def _extract_page(
     return replace(found, script=script, review_reasons=(*found.review_reasons, *extra))
 
 
+def _regions(
+    lines: list[LayoutLine] | tuple[LayoutLine, ...], width: float, height: float, top: float
+) -> list[dict[str, Any]]:
+    """Source text runs with boxes in the same top-left fractions as the review screen."""
+    regions = []
+    for line in lines:
+        b = line.box
+        if b.width <= 0 or b.height <= 0 or not line.text.strip():
+            continue
+        coords = [
+            b.left / width,
+            (top - b.top) / height,
+            b.right / width,
+            (top - b.bottom) / height,
+        ]
+        regions.append({"text": line.text, "box": [min(1.0, max(0.0, n)) for n in coords]})
+    return regions
+
+
 def _read_page(
     page: pdfium.PdfPage, page_number: int, *, language: str, ocr: OcrEngine, settings: Settings
 ) -> PageExtraction:
     text_page = page.get_textpage()
     try:
         layer_text = normalize_text(text_page.get_text_bounded())
-        width = page.get_size()[0]
-        columns = two_columns(text_runs(text_page, gap=width * COLUMN_GAP), width)
+        width, height = page.get_size()
+        runs = text_runs(text_page, gap=width * COLUMN_GAP)
+        columns = two_columns(runs, width)
+        if columns and page.get_rotation() == 0:
+            ordered = ordered_question_columns(runs, width)
+            if ordered:
+                layer_text = normalize_text(ordered)
     finally:
         text_page.close()
 
@@ -112,11 +139,19 @@ def _read_page(
     )
     if verdict.acceptable:
         flags: tuple[str, ...] = (ReviewReason.TWO_COLUMNS,) if columns else ()
-        return PageExtraction(page_number, ExtractionMethod.TEXT, layer_text, review_reasons=flags)
+        regions = (
+            _regions(runs, width, height, height)
+            if page.get_rotation() == 0 and page.get_bbox()[:2] == (0, 0)
+            else []
+        )
+        return PageExtraction(
+            page_number, ExtractionMethod.TEXT, layer_text, review_reasons=flags, regions=regions
+        )
 
     # The text layer is missing or suspect: try OCR on a rendered image of the page.
     bitmap = page.render(scale=settings.ocr_dpi / 72)
     image = bitmap.to_pil()
+    image_width, image_height = image.size
     try:
         result = ocr.recognize(
             image,
@@ -139,8 +174,11 @@ def _read_page(
     reasons: list[str] = []
     # Scanned pages can be two-column too: the word boxes Tesseract returns are checked with
     # the same rule as text-layer pages (boxes are in the rendered image's pixels).
-    if result.lines and two_columns(result.lines, image.width):
+    if result.lines and two_columns(result.lines, image_width):
         reasons.append(ReviewReason.TWO_COLUMNS)
+        ordered = ordered_question_columns(result.lines, image_width)
+        if ordered and meaningful_char_count(ordered) == meaningful_char_count(ocr_text):
+            ocr_text = normalize_text(ordered)
     if result.mean_confidence is None or result.mean_confidence < settings.ocr_min_confidence:
         reasons.append(ReviewReason.LOW_OCR_CONFIDENCE)
     if meaningful_char_count(ocr_text) < settings.text_layer_min_chars:
@@ -150,6 +188,7 @@ def _read_page(
         ExtractionMethod.OCR,
         ocr_text,
         ocr_confidence=result.mean_confidence,
+        regions=_regions(result.lines, image_width, image_height, 0),
         review_reasons=tuple(reasons),
     )
 

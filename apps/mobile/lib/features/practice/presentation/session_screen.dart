@@ -156,7 +156,7 @@ class _SessionBody extends ConsumerWidget {
       appBar: AppBar(
         title: Text(l10n.sessionQuestionOf(state.current + 1, session.items.length)),
         actions: [
-          if (isMock) _Countdown(sessionId: sessionId, state: state),
+          if (session.deadlineAt != null) _Countdown(sessionId: sessionId, state: state),
           if (item.questionId != null && !item.shared && !session.offline)
             IconButton(
               tooltip: item.bookmarked ? l10n.sessionRemoveBookmark : l10n.sessionBookmark,

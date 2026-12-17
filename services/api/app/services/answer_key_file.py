@@ -22,13 +22,19 @@ def _too_long(pages: int) -> str:
 
 
 def read_key_pdf(
-    stream: BinaryIO, *, language: str, settings: Settings, ocr: OcrEngine, temp_dir: Path
+    stream: BinaryIO,
+    *,
+    language: str,
+    settings: Settings,
+    ocr: OcrEngine,
+    temp_dir: Path,
+    booklet: str | None = None,
 ) -> tuple[AnswerKeyRead, str]:
     """The key, and how the pages were read."""
     pages, read_by = read_key_pages(
         stream, language=language, settings=settings, ocr=ocr, temp_dir=temp_dir
     )
-    return read_answer_key(pages), read_by
+    return read_answer_key(pages, booklet=booklet), read_by
 
 
 def read_key_pages(

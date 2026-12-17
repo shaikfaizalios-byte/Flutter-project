@@ -168,6 +168,10 @@ class LibraryEditor:
             raise NotFoundError("Question not found.")
         if question.origin == QuestionOrigin.AI and data.source_type != "original_ai_verified":
             raise InvalidReferenceError("An AI question can only be original_ai_verified.")
+        if question.exam_code is None:
+            raise InvalidReferenceError(
+                "Choose an exam before adding this question to its library."
+            )
         if data.source_type == "official_pyq" and question.origin != QuestionOrigin.SOURCE:
             raise InvalidReferenceError("Only a question from a paper can be official_pyq.")
         return question
@@ -680,7 +684,9 @@ def _pack_question(
     )
 
 
-def _base_seconds(session: Session, exam_code: str, today: Any) -> float | None:
+def _base_seconds(session: Session, exam_code: str | None, today: Any) -> float | None:
+    if exam_code is None:
+        return None
     formats = mock_formats(session, exam_code, today)
     if not formats or not formats[0].duration_minutes or not formats[0].total_questions:
         return None

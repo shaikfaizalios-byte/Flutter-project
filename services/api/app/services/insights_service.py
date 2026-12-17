@@ -8,6 +8,8 @@ suggestions, and year breakdowns use confirmed paper dates only. Wording-similar
 are reported separately as suggestions.
 """
 
+import hashlib
+import json
 import uuid
 from collections import Counter, defaultdict
 from collections.abc import Collection, Hashable, Iterable, Mapping, Sequence
@@ -16,10 +18,12 @@ from datetime import UTC, date, datetime
 from typing import Literal
 
 from sqlalchemy import and_, or_, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.domain.counting import MIN_PAPERS_TO_NAME, unit_key
-from app.domain.similarity import THRESHOLD, StemItem, similar_groups
+from app.domain.errors import InvalidReferenceError, NotFoundError
+from app.domain.similarity import THRESHOLD, StemItem, group_evidence, similar_groups
 from app.models.document import Document
 from app.models.question import (
     Question,
@@ -29,6 +33,7 @@ from app.models.question import (
     TopicStatus,
     VerificationStatus,
 )
+from app.models.repeat_analysis import RepeatDecision
 from app.schemas.insights import (
     NameSuggestion,
     NotRepeated,
@@ -69,6 +74,8 @@ class _Row:
     pattern_status: str
     verified: bool
     marks: float | None
+    answer_format: str
+    passage_based: bool
 
 
 def _counts(
@@ -103,6 +110,41 @@ class InsightsService:
         self._session = session
         self._owner_id = owner_id
 
+    @staticmethod
+    def _fingerprint(first: str, second: str) -> str:
+        return hashlib.sha256(json.dumps([first, second], ensure_ascii=False).encode()).hexdigest()
+
+    def review_pair(self, a: uuid.UUID, b: uuid.UUID, same_method: bool) -> None:
+        if a == b:
+            raise InvalidReferenceError("Choose two different questions.")
+        pair = self._session.scalars(
+            select(Question)
+            .where(
+                Question.id.in_([a, b]),
+                Question.owner_id == self._owner_id,
+                Question.origin == QuestionOrigin.SOURCE,
+            )
+            .order_by(Question.id)
+            .with_for_update()
+        ).all()
+        if len(pair) != 2:
+            raise NotFoundError("Source question not found.")
+        first, second = pair
+        if first.document_id == second.document_id:
+            raise InvalidReferenceError("Choose questions from two different source documents.")
+        values = dict(
+            fingerprint=self._fingerprint(first.stem, second.stem), same_method=same_method
+        )
+        stmt = insert(RepeatDecision).values(
+            owner_id=self._owner_id, first_id=first.id, second_id=second.id, **values
+        )
+        self._session.execute(
+            stmt.on_conflict_do_update(
+                index_elements=["owner_id", "first_id", "second_id"], set_=values
+            )
+        )
+        self._session.commit()
+
     def repeats(self, exam_code: str | None, scope: RepeatScope = "mine") -> RepeatsReport:
         stmt = (
             select(
@@ -117,6 +159,8 @@ class InsightsService:
                 Question.pattern_status,
                 Question.verification_status,
                 Question.marks,
+                Question.format,
+                Question.passage_id.is_not(None),
             )
             .join(Document, Document.id == Question.document_id)
             .where(
@@ -148,8 +192,10 @@ class InsightsService:
                 pattern_status=r[8],
                 verified=r[9] == VerificationStatus.VERIFIED,
                 marks=r[10],
+                answer_format=r[11],
+                passage_based=r[12],
             )
-            for r in self._session.execute(stmt).all()
+            for r in self._session.execute(stmt.order_by(Question.document_id, Question.id)).all()
             if r[1] is not None
         ]
         paper_ids = {r.document_id for r in rows}
@@ -201,6 +247,18 @@ class InsightsService:
             ).all()
         }
 
+        stems = {row.id: row.stem for row in rows}
+        reviewed = {
+            frozenset((decision.first_id, decision.second_id)): decision.same_method
+            for decision in self._session.scalars(
+                select(RepeatDecision).where(RepeatDecision.owner_id == self._owner_id)
+            )
+            if decision.first_id in stems
+            and decision.second_id in stems
+            and decision.fingerprint
+            == self._fingerprint(stems[decision.first_id], stems[decision.second_id])
+        }
+        rejected = {pair for pair, agrees in reviewed.items() if not agrees}
         return RepeatsReport(
             exam_code=exam_code,
             scope=scope,
@@ -211,13 +269,13 @@ class InsightsService:
                 years=sorted(set(years.values())),
             ),
             topics=self._topics(rows, years, topics, patterns, units, recent),
-            similar_groups=self._similar(rows, years, filenames, topics),
+            similar_groups=self._similar(rows, years, filenames, topics, units, reviewed, rejected),
             similarity_threshold=THRESHOLD,
             not_repeated=self._not_repeated(rows, exam_code, patterns, documents, years)
             if exam_code
             else NotRepeated(),
             counting_unit=counting_unit,
-            name_suggestions=self._to_name(rows, years, filenames, topics)
+            name_suggestions=self._to_name(rows, years, filenames, topics, units, rejected)
             if scope == "mine"
             else [],
         )
@@ -348,6 +406,8 @@ class InsightsService:
         years: dict[uuid.UUID, int],
         filenames: dict[uuid.UUID, str],
         topics: dict[uuid.UUID, Topic],
+        units: Mapping[uuid.UUID, Hashable],
+        rejected: Collection[frozenset[uuid.UUID]],
     ) -> list[NameSuggestion]:
         """Alike questions in enough papers with a confirmed topic and no confirmed model."""
         open_rows = [
@@ -358,12 +418,17 @@ class InsightsService:
             and r.pattern_status != TopicStatus.CONFIRMED
         ]
         by_id = {r.id: r for r in open_rows}
-        items = [StemItem(r.id, r.document_id, r.topic_id, r.stem) for r in open_rows]
+        items = [
+            StemItem(
+                r.id, units[r.document_id], r.topic_id, r.stem, r.answer_format, r.passage_based
+            )
+            for r in open_rows
+        ]
         found = []
-        for ids in similar_groups(items):
+        for ids in similar_groups(items, rejected=rejected):
             members = [by_id[i] for i in ids]  # type: ignore[index]
-            papers = len({m.document_id for m in members})
-            if papers < MIN_PAPERS_TO_NAME:
+            papers = len({units[m.document_id] for m in members})
+            if papers < MIN_PAPERS_TO_NAME or len({m.topic_id for m in members}) != 1:
                 continue
             topic = topics[members[0].topic_id]  # type: ignore[index]
             found.append(
@@ -393,32 +458,41 @@ class InsightsService:
         years: dict[uuid.UUID, int],
         filenames: dict[uuid.UUID, str],
         topics: dict[uuid.UUID, Topic],
+        units: Mapping[uuid.UUID, Hashable],
+        reviewed: Mapping[frozenset[uuid.UUID], bool],
+        rejected: Collection[frozenset[uuid.UUID]],
     ) -> list[SimilarGroup]:
         by_id = {r.id: r for r in rows}
         items = [
             StemItem(
                 id=r.id,
-                paper_id=r.document_id,
+                paper_id=units[r.document_id],
                 # Compare within a topic (suggested or confirmed), else within the subject.
                 block=("topic", r.topic_id) if r.topic_id else ("subject", r.subject),
                 stem=r.stem,
+                answer_format=r.answer_format,
+                passage_based=r.passage_based,
             )
             for r in rows
         ]
         groups = []
-        for ids in similar_groups(items)[:MAX_SIMILAR_GROUPS]:
+        for ids in similar_groups(items, rejected=rejected)[:MAX_SIMILAR_GROUPS]:
             members = [by_id[i] for i in ids]  # type: ignore[index]
             topic_ids = {m.topic_id for m in members if m.topic_id}
             topic = topics.get(next(iter(topic_ids))) if len(topic_ids) == 1 else None
             subjects = {m.subject for m in members if m.subject}
             groups.append(
                 SimilarGroup(
+                    evidence=group_evidence([m.stem for m in members]),
                     subject=topic.subject if topic else (next(iter(subjects), None)),
                     topic_name=topic.name if topic else None,
-                    papers=len({m.document_id for m in members}),
+                    papers=len({units[m.document_id] for m in members}),
                     years=sorted({years[m.document_id] for m in members if m.document_id in years}),
                     questions=[
                         SimilarQuestion(
+                            reviewed_with_first=reviewed.get(
+                                frozenset((members[0].id, m.id)), False
+                            ),
                             question_id=m.id,
                             document_id=m.document_id,
                             document_filename=filenames.get(m.document_id, ""),

@@ -113,6 +113,8 @@ class TopicRepeat {
 @immutable
 class SimilarQuestion {
   const SimilarQuestion({
+    this.reviewedWithFirst = false,
+    this.documentId,
     required this.questionId,
     required this.documentFilename,
     required this.stemExcerpt,
@@ -122,6 +124,8 @@ class SimilarQuestion {
   });
 
   factory SimilarQuestion.fromJson(Map<String, dynamic> json) => SimilarQuestion(
+    reviewedWithFirst: json['reviewed_with_first'] as bool? ?? false,
+    documentId: json['document_id'] as String?,
     questionId: json['question_id'] as String,
     documentFilename: json['document_filename'] as String,
     examYear: json['exam_year'] as int?,
@@ -131,6 +135,8 @@ class SimilarQuestion {
   );
 
   final String questionId;
+  final bool reviewedWithFirst;
+  final String? documentId;
   final String documentFilename;
   final int? examYear;
   final int? questionNumber;
@@ -142,6 +148,7 @@ class SimilarQuestion {
 @immutable
 class SimilarGroup {
   const SimilarGroup({
+    this.evidence = 'wording',
     required this.papers,
     required this.questions,
     this.subject,
@@ -150,6 +157,7 @@ class SimilarGroup {
   });
 
   factory SimilarGroup.fromJson(Map<String, dynamic> json) => SimilarGroup(
+    evidence: json['evidence'] as String? ?? 'wording',
     subject: json['subject'] as String?,
     topicName: json['topic_name'] as String?,
     papers: json['papers'] as int,
@@ -159,6 +167,8 @@ class SimilarGroup {
         SimilarQuestion.fromJson(q as Map<String, dynamic>),
     ],
   );
+
+  final String evidence;
 
   final String? subject;
   final String? topicName;

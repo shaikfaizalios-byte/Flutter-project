@@ -69,9 +69,15 @@ class _ImportNoticesState extends ConsumerState<ImportNotices> {
               : l10n.importReadyNotice(d.filename, importResultText(l10n, d)),
         ),
         action: SnackBarAction(
-          label: failed ? l10n.importOpenPapers : l10n.importReview,
+          label: failed
+              ? l10n.importOpenPapers
+              : d.questionsFound == 0
+              ? l10n.paperRead
+              : l10n.importReview,
           onPressed: () => failed
               ? router.push(AppRoutes.documents)
+              : d.questionsFound == 0
+              ? router.push(AppRoutes.paperRead(d.id, d.filename, d.pageCount))
               : router.push(AppRoutes.documentReview(d.id)),
         ),
       ),

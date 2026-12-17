@@ -239,6 +239,7 @@ class AIService:
         else:
             concept = request.concept
             assert concept is not None  # noqa: S101 - guaranteed by the request validator
+            assert request.exam_code is not None  # noqa: S101 - required for a concept
             exam = ExamRepository(self._session).get_visible(request.exam_code, self._owner_id)
             if exam is None:
                 raise InvalidReferenceError(f"Unknown exam '{request.exam_code}'.")
@@ -477,8 +478,8 @@ class AIService:
         if not topics:
             raise NotEligibleError("There are no topics for this exam yet.")
         labels = {f"{t.subject}{ai_content.TOPIC_SEPARATOR}{t.name}": t for t in topics}
-        exam = self._session.get(Exam, document.exam_code)
-        exam_name = exam.name if exam else document.exam_code
+        exam = self._session.get(Exam, document.exam_code) if document.exam_code else None
+        exam_name = exam.name if exam else document.exam_code or "Independent study"
 
         patterns = pattern_candidates(self._session, self._owner_id)
         size = ai_content.PAPER_TOPICS_BATCH
@@ -559,11 +560,11 @@ class AIService:
             .options(selectinload(Question.topic))
         ).all()
         candidates = pattern_candidates(self._session, self._owner_id)
-        by_topic: dict[uuid.UUID, list[PatternCandidate]] = {}
+        by_topic: dict[uuid.UUID | None, list[PatternCandidate]] = {}
         for candidate in candidates:
             by_topic.setdefault(candidate.topic_id, []).append(candidate)
-        exam = self._session.get(Exam, document.exam_code)
-        exam_name = exam.name if exam else document.exam_code
+        exam = self._session.get(Exam, document.exam_code) if document.exam_code else None
+        exam_name = exam.name if exam else document.exam_code or "Independent study"
 
         size = ai_content.PAPER_TOPICS_BATCH
         batches = [pending[i : i + size] for i in range(0, len(pending), size)]

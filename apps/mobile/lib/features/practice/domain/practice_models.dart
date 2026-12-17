@@ -681,6 +681,8 @@ class MockTestView {
 @immutable
 class PracticeRequest {
   const PracticeRequest({
+    this.durationMinutes,
+    this.freshVariantIds,
     this.examCode,
     this.subject,
     this.topicId,
@@ -695,6 +697,10 @@ class PracticeRequest {
   final String? examCode;
   final String? subject;
   final String? topicId;
+
+  /// Candidate source questions, filtered against the learner's session history.
+  final List<String>? freshVariantIds;
+  final int? durationMinutes;
 
   /// Only questions of this question type (pattern).
   final String? patternId;
@@ -711,6 +717,8 @@ class PracticeRequest {
   final int? perQuestionSeconds;
 
   Map<String, Object> toJson() => {
+    'fresh_variant_ids': ?freshVariantIds,
+    'duration_minutes': ?durationMinutes,
     'exam_code': ?examCode,
     'subject': ?subject,
     'topic_id': ?topicId,

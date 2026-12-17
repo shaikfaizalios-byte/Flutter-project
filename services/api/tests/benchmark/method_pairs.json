@@ -1,0 +1,62 @@
+[
+  {
+    "same_method": true,
+    "a": "An item rises by 12% then drops by 5%. Find the overall change.",
+    "b": "A population falls by 15% then grows by 7%. Find the net percentage change."
+  },
+  {
+    "same_method": true,
+    "a": "What can be inferred about the author's position?",
+    "b": "Infer the writer's attitude from this paragraph."
+  },
+  {
+    "same_method": true,
+    "a": "A shop sold 12 tickets at 40 rupees each. How much did it receive?",
+    "b": "A shop sold 19 tickets at 50 rupees each. How much did it receive?"
+  },
+  {
+    "same_method": true,
+    "a": "A cyclist covers 24 kilometres in two hours. Find the average speed.",
+    "b": "How fast in kilometres per hour is a boat that travels 55 kilometres in five hours?"
+  },
+  {
+    "same_method": true,
+    "a": "A fair coin is tossed twice. What is the probability of two heads?",
+    "b": "Two independent fair coin flips are made. Find the chance that both land heads."
+  },
+  {
+    "same_method": true,
+    "a": "A right triangle has legs of length 6 and 8. Calculate the hypotenuse.",
+    "b": "Which length completes the diagonal of a rectangle of sides 3 and 4?"
+  },
+  {
+    "same_method": false,
+    "a": "A data set has five values 1, 2, 2, 5 and 10. Calculate the mean.",
+    "b": "A data set has five values 1, 2, 2, 5 and 10. Calculate the median."
+  },
+  {
+    "same_method": false,
+    "a": "Given the measurements recorded for this conductor, calculate the voltage.",
+    "b": "Given the measurements recorded for this conductor, calculate the resistance."
+  },
+  {
+    "same_method": false,
+    "a": "Which of the following statements about the given chemical reaction is true?",
+    "b": "Which of the following statements about the given chemical reaction is false?"
+  },
+  {
+    "same_method": false,
+    "a": "A publisher sells a book after allowing the discount shown. Find the marked price.",
+    "b": "A publisher sells a book after allowing the discount shown. Find the selling price."
+  },
+  {
+    "same_method": false,
+    "a": "Using the side lengths of the given square, calculate the area.",
+    "b": "Using the side lengths of the given square, calculate the perimeter."
+  },
+  {
+    "same_method": false,
+    "a": "Evaluate the expression shown in the following table 30 + 6.",
+    "b": "Evaluate the expression shown in the following table 30 ÷ 6."
+  }
+]

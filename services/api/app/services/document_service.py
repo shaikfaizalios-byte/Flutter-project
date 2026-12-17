@@ -6,6 +6,7 @@ recorded; rejected uploads leave nothing behind.
 """
 
 import hashlib
+import io
 import json
 import logging
 import re
@@ -19,6 +20,7 @@ from pathlib import Path
 from typing import BinaryIO
 
 import pypdfium2 as pdfium
+from PIL import Image
 from sqlalchemy import distinct, func, select
 from sqlalchemy.orm import Session
 
@@ -31,9 +33,12 @@ from app.domain.errors import (
     UnsupportedFileTypeError,
     UploadTooLargeError,
 )
+from app.domain.figures import figure_box_problem
 from app.domain.paper_duplicates import looks_like_same_paper, shared_share
+from app.domain.text_quality import normalize_text, ocr_languages
+from app.integrations.ocr import OcrEngine, OcrFailedError, OcrUnavailableError
 from app.integrations.storage import DocumentStorage
-from app.models.document import Document, DocumentStatus
+from app.models.document import Document, DocumentPage, DocumentStatus
 from app.models.question import (
     ExamFormat,
     FormatStatus,
@@ -52,6 +57,7 @@ from app.schemas.document import (
     PageRead,
     PaperDateUpdate,
     PaperDetailsUpdate,
+    RegionText,
 )
 from app.services.page_layout import PdfRenderer
 
@@ -143,12 +149,12 @@ class DocumentService:
         *,
         stream: BinaryIO,
         filename: str | None,
-        exam_code: str,
+        exam_code: str | None,
         language: str,
         exam_format_code: str | None = None,
         is_sample: bool = False,
     ) -> DocumentRead:
-        if self._exams.get_visible(exam_code, self._owner_id) is None:
+        if exam_code is not None and self._exams.get_visible(exam_code, self._owner_id) is None:
             raise InvalidReferenceError(f"Unknown exam '{exam_code}'.")
         exam_format = self._find_format(exam_code, exam_format_code)
 
@@ -247,6 +253,19 @@ class DocumentService:
             offset=offset,
         )
 
+    def matching_pages(self, document_id: uuid.UUID, query: str) -> Sequence[int]:
+        self._get_or_404(document_id)
+        return list(
+            self._session.scalars(
+                select(DocumentPage.page_number)
+                .where(
+                    DocumentPage.document_id == document_id,
+                    DocumentPage.text.icontains(query, autoescape=True),
+                )
+                .order_by(DocumentPage.page_number)
+            )
+        )
+
     def delete(self, document_id: uuid.UUID) -> None:
         """Permanent deletion of the record, its pages and the original file — only on an
         explicit user request."""
@@ -341,7 +360,7 @@ class DocumentService:
                 "document_not_ready", "Text extraction must finish before questions are parsed."
             )
 
-    def _find_format(self, exam_code: str, code: str | None) -> ExamFormat | None:
+    def _find_format(self, exam_code: str | None, code: str | None) -> ExamFormat | None:
         if code is None:
             return None
         exam_format = self._session.scalars(
@@ -373,6 +392,47 @@ class DocumentService:
         if document is None:
             raise NotFoundError("Document not found.")
         return document
+
+    def read_region(
+        self,
+        document_id: uuid.UUID,
+        page: int,
+        box: tuple[float, float, float, float],
+        ocr: OcrEngine,
+    ) -> RegionText:
+        document = self._get_or_404(document_id)
+        left, top, right, bottom = box
+        if problem := figure_box_problem(list(box)):
+            raise InvalidReferenceError(problem)
+        # Crop in display coordinates so rotated pages agree with the learner's selection.
+        png = self.page_image(document_id, page, 2400)
+        with Image.open(io.BytesIO(png)) as image:
+            pixels = (
+                int(left * image.width),
+                int(top * image.height),
+                max(int(right * image.width), int(left * image.width) + 1),
+                max(int(bottom * image.height), int(top * image.height) + 1),
+            )
+            with image.crop(pixels) as crop:
+                try:
+                    result = ocr.recognize(
+                        crop,
+                        region=True,
+                        languages=ocr_languages(document.language),
+                        timeout_seconds=self._settings.ocr_page_timeout_seconds,
+                    )
+                except OcrUnavailableError as exc:
+                    raise ConflictError(
+                        "ocr_unavailable", "OCR language data unavailable."
+                    ) from exc
+                except OcrFailedError as exc:
+                    raise ConflictError("ocr_failed", "Could not read this region.") from exc
+        return RegionText(
+            page_number=page,
+            box=box,
+            text=normalize_text(result.text),
+            confidence=result.mean_confidence,
+        )
 
     def _copy_limited(self, stream: BinaryIO, destination: Path) -> tuple[int, str]:
         limit = self._settings.max_upload_bytes

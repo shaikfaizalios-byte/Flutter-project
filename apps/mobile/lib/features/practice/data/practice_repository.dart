@@ -57,6 +57,7 @@ class PracticeRepository {
     PracticeRequest request, {
     required AppFailure rethrowAs,
   }) async {
+    if (request.freshVariantIds != null || request.durationMinutes != null) throw rethrowAs;
     final saved = await _db.select(_db.offlineQuestions).get();
     final picked = pickOffline([
       for (final row in saved) OfflineQuestion(jsonDecode(row.data) as Map<String, dynamic>),
@@ -94,7 +95,7 @@ class PracticeRepository {
           for (final q in questions)
             OfflineQuestionsCompanion.insert(
               id: q['id'] as String,
-              examCode: q['exam_code'] as String,
+              examCode: q['exam_code'] as String? ?? '', // device lookup key for an unfiled PDF
               subject: Value(q['subject'] as String?),
               topicId: Value(q['topic_id'] as String?),
               patternId: Value(q['pattern_id'] as String?),

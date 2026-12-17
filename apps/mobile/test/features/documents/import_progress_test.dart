@@ -35,9 +35,9 @@ Future<void> importUntilReady(WidgetTester tester, AppDatabase db) async {
 
   await tester.tap(find.text('Import PDF'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Skip for now'));
-  await tester.pumpAndSettle();
   await tester.tap(find.text('Upload'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Skip for now'));
   for (var i = 0; i < 5; i++) {
     await tester.pump(const Duration(milliseconds: 100));
   }

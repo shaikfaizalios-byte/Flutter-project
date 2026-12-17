@@ -822,6 +822,19 @@
         "title": "Body_read_syllabus_api_v1_exams__code__syllabus_post",
         "type": "object"
       },
+      "Body_review_pair_api_v1_insights_repeats_pairs__first___second__put": {
+        "properties": {
+          "same_method": {
+            "title": "Same Method",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "same_method"
+        ],
+        "title": "Body_review_pair_api_v1_insights_repeats_pairs__first___second__put",
+        "type": "object"
+      },
       "Body_search_photo_api_v1_search_photo_post": {
         "properties": {
           "exam_code": {
@@ -867,10 +880,17 @@
       "Body_upload_document_api_v1_documents_post": {
         "properties": {
           "exam_code": {
-            "maxLength": 32,
-            "minLength": 1,
-            "title": "Exam Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exam Code"
           },
           "exam_format_code": {
             "anyOf": [
@@ -899,7 +919,6 @@
         },
         "required": [
           "file",
-          "exam_code",
           "language"
         ],
         "title": "Body_upload_document_api_v1_documents_post",
@@ -2916,6 +2935,17 @@
             "title": "Ai Read Status",
             "type": "string"
           },
+          "collection": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collection"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -2945,8 +2975,15 @@
             "title": "Error Code"
           },
           "exam_code": {
-            "title": "Exam Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exam Code"
           },
           "exam_date": {
             "anyOf": [
@@ -4236,10 +4273,17 @@
             "type": "integer"
           },
           "exam_code": {
-            "maxLength": 32,
-            "minLength": 1,
-            "title": "Exam Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exam Code"
           },
           "language": {
             "enum": [
@@ -4273,7 +4317,6 @@
           }
         },
         "required": [
-          "exam_code",
           "language"
         ],
         "title": "GenerateQuestionsRequest",
@@ -6809,8 +6852,15 @@
             "title": "Document Filename"
           },
           "exam_code": {
-            "title": "Exam Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exam Code"
           },
           "explanation": {
             "anyOf": [
@@ -7253,8 +7303,15 @@
             "title": "Document Filename"
           },
           "exam_code": {
-            "title": "Exam Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exam Code"
           },
           "explanation": {
             "anyOf": [
@@ -7532,6 +7589,14 @@
             "title": "Page Number",
             "type": "integer"
           },
+          "regions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SourceRegion"
+            },
+            "title": "Regions",
+            "type": "array"
+          },
           "review_reasons": {
             "items": {
               "type": "string"
@@ -7789,6 +7854,18 @@
         "additionalProperties": false,
         "description": "Only what the request states changes. ``duplicate_of_id``: this paper is another set of\nthat one, and counts once.",
         "properties": {
+          "collection": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collection"
+          },
           "duplicate_of_id": {
             "anyOf": [
               {
@@ -8045,6 +8122,11 @@
           },
           "paper_date": {
             "$ref": "#/components/schemas/PaperDateRead"
+          },
+          "patterns_ai_pending": {
+            "default": 0,
+            "title": "Patterns Ai Pending",
+            "type": "integer"
           },
           "patterns_suggested": {
             "title": "Patterns Suggested",
@@ -8670,6 +8752,19 @@
             "title": "Count",
             "type": "integer"
           },
+          "duration_minutes": {
+            "anyOf": [
+              {
+                "maximum": 600.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Minutes"
+          },
           "exam_code": {
             "anyOf": [
               {
@@ -8681,6 +8776,23 @@
               }
             ],
             "title": "Exam Code"
+          },
+          "fresh_variant_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fresh Variant Ids"
           },
           "include_ai": {
             "default": false,
@@ -9150,8 +9262,15 @@
             "title": "Document Id"
           },
           "exam_code": {
-            "title": "Exam Code",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exam Code"
           },
           "explanation": {
             "anyOf": [
@@ -10358,6 +10477,86 @@
           "refresh_token"
         ],
         "title": "RefreshRequest",
+        "type": "object"
+      },
+      "RegionReadRequest": {
+        "properties": {
+          "box": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Box",
+            "type": "array"
+          }
+        },
+        "required": [
+          "box"
+        ],
+        "title": "RegionReadRequest",
+        "type": "object"
+      },
+      "RegionText": {
+        "properties": {
+          "box": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Box",
+            "type": "array"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "page_number": {
+            "title": "Page Number",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "page_number",
+          "box",
+          "text",
+          "confidence"
+        ],
+        "title": "RegionText",
         "type": "object"
       },
       "RegisterRequest": {
@@ -11921,6 +12120,11 @@
       "SimilarGroup": {
         "description": "Questions worded alike (numbers ignored) in different papers. A suggestion based on\nwording only, not a reviewed classification.",
         "properties": {
+          "evidence": {
+            "default": "wording",
+            "title": "Evidence",
+            "type": "string"
+          },
           "papers": {
             "title": "Papers",
             "type": "integer"
@@ -12009,6 +12213,11 @@
               }
             ],
             "title": "Question Number"
+          },
+          "reviewed_with_first": {
+            "default": false,
+            "title": "Reviewed With First",
+            "type": "boolean"
           },
           "stem_excerpt": {
             "title": "Stem Excerpt",
@@ -12244,6 +12453,40 @@
           "entry"
         ],
         "title": "SolveResult",
+        "type": "object"
+      },
+      "SourceRegion": {
+        "properties": {
+          "box": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Box",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "box"
+        ],
+        "title": "SourceRegion",
         "type": "object"
       },
       "SpeedReport": {
@@ -19595,6 +19838,89 @@
         ]
       }
     },
+    "/api/v1/documents/{document_id}/matching-pages": {
+      "get": {
+        "operationId": "get_matching_pages_api_v1_documents__document_id__matching_pages_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "type": "integer"
+                  },
+                  "title": "Response Get Matching Pages Api V1 Documents  Document Id  Matching Pages Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Document not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Find pages containing the search text in an owned PDF",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
     "/api/v1/documents/{document_id}/official-key": {
       "post": {
         "operationId": "upload_official_key_api_v1_documents__document_id__official_key_post",
@@ -19879,6 +20205,83 @@
           }
         ],
         "summary": "One page of the original PDF as PNG, as uploaded (for reading the paper)",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/documents/{document_id}/pages/{page_number}/ocr": {
+      "post": {
+        "operationId": "read_region_api_v1_documents__document_id__pages__page_number__ocr_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Document Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "page_number",
+            "required": true,
+            "schema": {
+              "title": "Page Number",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegionReadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegionText"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Region",
         "tags": [
           "documents"
         ]
@@ -21093,6 +21496,77 @@
           }
         ],
         "summary": "How often each topic and question pattern appeared in your papers, the shared bank, or both",
+        "tags": [
+          "insights"
+        ]
+      }
+    },
+    "/api/v1/insights/repeats/pairs/{first}/{second}": {
+      "put": {
+        "operationId": "review_pair_api_v1_insights_repeats_pairs__first___second__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "first",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "First",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "second",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Second",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_review_pair_api_v1_insights_repeats_pairs__first___second__put"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Review Pair",
         "tags": [
           "insights"
         ]

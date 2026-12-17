@@ -115,14 +115,23 @@ class SegmentationService:
         figure_text = {
             a.layout.number: normalize_text(a.text()) for a in analyses if a.figure_lines
         }
-        exam_topics = active_topics(self._session, document.owner_id, document.exam_code)
-        expected_options = profile_for(self._session, document.exam_code).parser_options
+        exam_topics = (
+            active_topics(self._session, document.owner_id, document.exam_code)
+            if document.exam_code
+            else []
+        )
+        expected_options = (
+            profile_for(self._session, document.exam_code).parser_options
+            if document.exam_code
+            else None
+        )
         result = segment(
             [
                 PageText(p.page_number, figure_text.get(p.page_number, p.text), p.needs_review)
                 for p in pages
             ],
             expected_options=expected_options,
+            booklet=document.set_code,
             # The exam's own subjects are recognised as section headings too.
             extra_headings=sorted({t.subject for t in exam_topics}),
         )
@@ -168,9 +177,8 @@ class SegmentationService:
             )
         # Offer "Read with AI" when the rules could not read the layout reliably (a hint for
         # the app; cleared when the learner starts a reading).
-        document.ai_read_suggested = (
-            document.ai_read_status == "none"
-            and suggest_ai_read(result.questions, result.document_issues)
+        document.ai_read_suggested = document.ai_read_status == "none" and suggest_ai_read(
+            result.questions, result.document_issues
         )
 
         kept = self._session.scalars(
@@ -284,7 +292,8 @@ class SegmentationService:
                 for item in parsed:
                     self._session.add(_official_question(document, item, renderer))
             self._session.flush()
-            _link_language_versions(self._session, document)
+            if document.exam_code:
+                _link_language_versions(self._session, document)
         document.segmentation_status = "completed"
         document.questions_found = (
             self._session.scalar(

@@ -22,6 +22,8 @@ import '../domain/paper_source.dart';
 import '../../../core/utils/external_links.dart';
 import 'import_progress.dart';
 import '../../exams/application/active_exam.dart';
+import '../../exams/presentation/exam_builder_screen.dart';
+import '../../study_plan/application/study_profile_controller.dart';
 import '../../../core/database/app_database.dart';
 import '../../exams/application/syllabus_prompt.dart';
 import '../../settings/application/app_preferences.dart';
@@ -83,7 +85,7 @@ class DocumentsScreen extends ConsumerWidget {
                     icon: Icons.picture_as_pdf_outlined,
                     title: l10n.documentsEmptyTitle,
                     message: l10n.documentsEmptyMessage,
-                    action: const _SampleOffer(),
+                    action: ref.watch(activeExamProvider) == null ? null : const _SampleOffer(),
                   ),
                   AsyncData(:final value) => RefreshIndicator(
                     onRefresh: () => ref.refresh(documentListProvider.future),
@@ -122,9 +124,7 @@ class DocumentsScreen extends ConsumerWidget {
 
   /// Before the first paper of an exam: offer to import its syllabus, so topics are in place
   /// to sort questions and track revision. Returns false when the learner went to do that.
-  Future<bool> _syllabusFirst(BuildContext context, WidgetRef ref) async {
-    final exam = ref.read(activeExamProvider);
-    if (exam == null) return true;
+  Future<bool> _syllabusFirst(BuildContext context, WidgetRef ref, String exam) async {
     final db = ref.read(appDatabaseProvider);
     try {
       if (await syllabusSkipped(db, exam)) return true;
@@ -164,7 +164,6 @@ class DocumentsScreen extends ConsumerWidget {
   }
 
   Future<void> _startImport(BuildContext context, WidgetRef ref) async {
-    if (!await _syllabusFirst(context, ref) || !context.mounted) return;
     final UploadSource? source;
     try {
       source = await ref.read(pdfPickerProvider)();
@@ -179,10 +178,20 @@ class DocumentsScreen extends ConsumerWidget {
       showDragHandle: true,
       builder: (context) => _ImportSheet(filename: source!.name),
     );
-    if (choice == null) return;
-    await ref
-        .read(uploadControllerProvider.notifier)
-        .upload(source, examCode: choice.examCode, language: choice.language);
+    if (choice == null || !context.mounted) return;
+    final uploader = ref.read(uploadControllerProvider.notifier);
+    if (choice.examCode case final exam?) {
+      if (!await _syllabusFirst(context, ref, exam) || !context.mounted) return;
+      if (ref.read(activeExamProvider) != exam) {
+        final activeChoice = ref.read(activeExamChoiceProvider.notifier);
+        final exams = ref.read(studyProfileProvider).examCodes;
+        if (!exams.contains(exam)) {
+          await ref.read(studyProfileProvider.notifier).setExamCodes([...exams, exam]);
+        }
+        await activeChoice.choose(exam);
+      }
+    }
+    await uploader.upload(source, examCode: choice.examCode, language: choice.language);
   }
 }
 
@@ -236,7 +245,7 @@ class _UploadBanner extends ConsumerWidget {
 class _ImportChoice {
   const _ImportChoice(this.examCode, this.language);
 
-  final String examCode;
+  final String? examCode;
   final ContentLanguage language;
 }
 
@@ -250,15 +259,14 @@ class _ImportSheet extends ConsumerStatefulWidget {
 }
 
 class _ImportSheetState extends ConsumerState<_ImportSheet> {
-  late String _exam;
+  String? _exam;
 
   ContentLanguage? _language;
 
   @override
   void initState() {
     super.initState();
-    // New papers go to the current exam (switched from Home only).
-    _exam = ref.read(activeExamProvider) ?? ref.read(examCatalogProvider).first.code;
+    _exam = ref.read(activeExamProvider);
   }
 
   @override
@@ -283,19 +291,26 @@ class _ImportSheetState extends ConsumerState<_ImportSheet> {
               overflow: TextOverflow.ellipsis,
             ),
             const SizedBox(height: AppSpacing.md),
-            Row(
-              children: [
-                Icon(Icons.flag_outlined, size: 18, color: theme.colorScheme.onSurfaceVariant),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Text(
-                    l10n.importExamNote(ref.watch(examNameProvider(_exam))),
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
+            Text(l10n.prepareExam, style: theme.textTheme.labelLarge),
+            DropdownButton<String>(
+              isExpanded: true,
+              value: _exam ?? '',
+              items: [
+                DropdownMenuItem(value: '', child: Text(l10n.studyPdf)),
+                DropdownMenuItem(value: '+', child: Text(l10n.examsCreateOwn)),
+                for (final exam in ref.watch(examCatalogProvider))
+                  DropdownMenuItem(value: exam.code, child: Text(exam.shortName)),
+                if (_exam != null && !ref.watch(examCatalogProvider).any((e) => e.code == _exam))
+                  DropdownMenuItem(value: _exam, child: Text(_exam!)),
               ],
+              onChanged: (v) async {
+                if (v == '+') {
+                  final created = await createCustomExam(context, ref);
+                  if (created != null && mounted) setState(() => _exam = created.code);
+                } else {
+                  setState(() => _exam = v == '' ? null : v);
+                }
+              },
             ),
             const SizedBox(height: AppSpacing.md),
             Text(l10n.fieldContentLanguage, style: theme.textTheme.labelLarge),
@@ -378,8 +393,9 @@ class _DocumentTile extends ConsumerWidget {
               l10n.samplePaperLabel,
               style: TextStyle(color: Theme.of(context).colorScheme.tertiary),
             ),
+          if (document.collection case final name?) Text(name),
           Text(
-            '${ref.watch(examNameProvider(document.examCode))} · $language · '
+            '${document.examCode == null ? l10n.studyPdf : ref.watch(examNameProvider(document.examCode!))} · $language · '
             '${l10n.documentPages(document.pageCount)}',
           ),
           Text(statusText, style: TextStyle(color: statusColor)),
@@ -407,10 +423,45 @@ class _DocumentTile extends ConsumerWidget {
       isThreeLine: true,
       trailing: PopupMenuButton<String>(
         tooltip: l10n.documentOptions(document.filename),
-        onSelected: (_) => _confirmDelete(context, ref),
-        itemBuilder: (context) => [PopupMenuItem(value: 'delete', child: Text(l10n.conceptDelete))],
+        onSelected: (action) =>
+            action == 'collection' ? _file(context, ref) : _confirmDelete(context, ref),
+        itemBuilder: (context) => [
+          PopupMenuItem(value: 'collection', child: Text(l10n.studyCollection)),
+          PopupMenuItem(value: 'delete', child: Text(l10n.conceptDelete)),
+        ],
       ),
     );
+  }
+
+  Future<void> _file(BuildContext context, WidgetRef ref) async {
+    final l10n = AppLocalizations.of(context);
+    var name = document.collection ?? '';
+    final chosen = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.studyCollection),
+        content: TextFormField(
+          initialValue: name,
+          maxLength: 100,
+          autofocus: true,
+          onChanged: (v) => name = v,
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l10n.cancel)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, name), child: Text(l10n.save)),
+        ],
+      ),
+    );
+    if (chosen == null || !context.mounted) return;
+    try {
+      await ref.read(documentsRepositoryProvider).setCollection(document.id, chosen);
+      if (context.mounted) ref.invalidate(documentListProvider);
+    } on AppFailure catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(uploadErrorMessage(l10n, e))));
+      }
+    }
   }
 
   Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
@@ -492,14 +543,15 @@ Future<void> showPaperActions(
               onTap: () =>
                   open(AppRoutes.paperRead(document.id, document.filename, document.pageCount)),
             ),
-            if (canSummarize)
+            if (canSummarize && document.examCode != null)
               ListTile(
                 leading: const Icon(Icons.summarize_outlined),
                 title: Text(l10n.paperSummarize),
                 subtitle: Text(l10n.paperSummarizeHint),
                 enabled: document.canReview,
-                onTap: () =>
-                    open(AppRoutes.paperSummary(document.id, document.filename, document.examCode)),
+                onTap: () => open(
+                  AppRoutes.paperSummary(document.id, document.filename, document.examCode!),
+                ),
               ),
             if (profiles)
               ListTile(

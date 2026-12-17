@@ -37,6 +37,7 @@ from app.models.question import (
     Topic,
 )
 from app.models.question import Question as QuestionModel
+from app.models.repeat_analysis import RepeatDecision
 from app.models.syllabus import SyllabusNode, SyllabusVersion
 from app.models.sync import SyncItem
 from app.models.taxonomy import TopicTaxonomyLink
@@ -68,6 +69,7 @@ OWNED_DATA: tuple[type[Any], ...] = (
     Concept,
     Document,
     QuestionModel,
+    RepeatDecision,
     PracticeSession,
     AIGeneration,
     Suggestion,

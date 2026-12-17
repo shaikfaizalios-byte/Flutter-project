@@ -5,6 +5,8 @@ import 'package:preploop/features/insights/domain/repeats.dart';
 
 /// Repetition reports for app tests: empty by default, sharing off.
 class FakeInsightsRepository implements InsightsRepository {
+  @override
+  Future<void> reviewPair(String first, String second, bool sameMethod) async {}
   FakeInsightsRepository({
     this.report = const RepeatsReport(papers: PapersBasis(total: 0, dated: 0, undated: 0)),
     this.radarReport = const RadarReport(basis: RadarBasis(shifts: 0, minAccounts: 2)),

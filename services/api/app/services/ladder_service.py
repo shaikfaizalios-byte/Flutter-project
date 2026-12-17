@@ -781,7 +781,10 @@ class LadderService:
 
     def _seeds(self, questions: Sequence[tuple[Question, Document]]) -> list[ladder.Seed]:
         groups = similar_groups(
-            [StemItem(id=q.id, paper_id=d.id, block="topic", stem=q.stem) for q, d in questions]
+            [
+                StemItem(q.id, d.id, "topic", q.stem, q.format, q.passage_id is not None)
+                for q, d in questions
+            ]
         )
         clustered = {member for group in groups for member in group}
         seeds = [

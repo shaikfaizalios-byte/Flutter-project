@@ -45,7 +45,7 @@ class ConceptInput(BaseModel):
 class GenerateQuestionsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    exam_code: Annotated[str, StringConstraints(min_length=1, max_length=32)]
+    exam_code: Annotated[str, StringConstraints(min_length=1, max_length=32)] | None = None
     language: Language
     count: int = Field(default=3, ge=1, le=MAX_GENERATED)
     # Exactly one basis: a verified source question, or the learner's concept.
@@ -56,6 +56,8 @@ class GenerateQuestionsRequest(BaseModel):
     def _one_basis(self) -> Self:
         if (self.source_question_id is None) == (self.concept is None):
             raise ValueError("Give either source_question_id or concept.")
+        if self.concept is not None and self.exam_code is None:
+            raise ValueError("Choose an exam for this concept.")
         return self
 
 

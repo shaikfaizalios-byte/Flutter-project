@@ -1,6 +1,7 @@
+import uuid
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Body, Depends, Query, Response
 
 from app.api.deps import CurrentUser
 from app.database.session import DbSession
@@ -44,6 +45,17 @@ def repeats(
     ] = "mine",
 ) -> RepeatsReport:
     return service.repeats(exam, scope)
+
+
+@router.put("/insights/repeats/pairs/{first}/{second}", status_code=204)
+def review_pair(
+    service: Service,
+    first: uuid.UUID,
+    second: uuid.UUID,
+    same_method: Annotated[bool, Body(embed=True)],
+) -> Response:
+    service.review_pair(first, second, same_method)
+    return Response(status_code=204)
 
 
 def get_analysis(session: DbSession, user: CurrentUser) -> RepeatAnalysis:
